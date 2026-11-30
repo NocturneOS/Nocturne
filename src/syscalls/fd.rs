@@ -15,13 +15,19 @@ bitflags! {
     pub struct OpenFlags: u32 {
         // First flags are copied from noct_fsman::FileOpenFlags
         const Directory = 1 << 5;
+
+        // That flag indicates that operation won't block the calling thread on data.
+        // It only has effect on input device descriptors.
+        // For example if no event are pending, the read operation on eventqueue fd will return 0,
+        // instead of pausing the thread.
+        const NoBlock = 1 << 10;
     }
 }
 
 pub fn open(path: usize, mode: usize, _: usize, _: usize, _: usize) -> Result<usize, Error> {
     let process = &noct_sched::this_thread().process;
     
-    let mut path = copy_user_string(path)?;
+    let path = copy_user_string(path)?;
 
     // If path is relative, add the CWD to make it absolute.
     // if !path.contains(":/") {
