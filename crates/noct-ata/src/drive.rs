@@ -49,23 +49,22 @@ impl AtaPhysicalDrive {
     pub fn read(&mut self, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
         // qemu_log!("Reading from drive {} at LBA {} with length {} bytes", self.diskman_id.as_deref().unwrap_or("<unknown>"), lba, output.len());
 
-        if self.identity.is_removable_media_device() {
+        if self.is_packet {
+            // ATAPI DMA is only usable when the device advertises it and the
+            // bus-master controller/PRD table are available.
+            if self.identity.is_dma_supported()
+                && self.prdt.is_some()
+                && self.dma_io_port().is_some()
+            {
+                return super::dma::read_atapi(self, lba, output);
+            }
+
             return super::atapi::read_sectors(self, lba as u32, output);
         }
 
         if self.identity.is_dma_supported() {
-            if self.identity.is_removable_media_device() {
-                todo!("WARNING: DMA reading for removable media devices is not yet implemented");
-
-                // return super::atapi::read_sectors(self, lba as u32, output);
-            }
-
             super::dma::ATADMA { drive: self }.read(lba, output)
         } else {
-            if self.identity.is_removable_media_device() {
-                todo!("PIO reading for removable media devices is not yet implemented");
-            }
-
             super::pio::ATAPIO { drive: self }.read(lba, output)
         }
     }
@@ -78,21 +77,16 @@ impl AtaPhysicalDrive {
             input.len()
         );
 
-        if self.identity.is_dma_supported() {
-            // Direct writing to removable media devices is not supported,
-            // because to write on a removable medium requires user making the TOC,
-            // other calculations, performing power calibration (OPC), etc. which are not implemented yet.
-            if self.identity.is_removable_media_device() {
-                return Err(AtaIoError::UnsupportedOperation);
-            }
+        // Direct writing to removable media devices is not supported,
+        // because to write on a removable medium requires user making the TOC,
+        // other calculations, performing power calibration (OPC), etc. which are not implemented yet.
+        if self.is_packet || self.identity.is_removable_media_device() {
+            return Err(AtaIoError::UnsupportedOperation);
+        }
 
+        if self.identity.is_dma_supported() {
             super::dma::ATADMA { drive: self }.write(lba, input)
         } else {
-            // See comment above.
-            if self.identity.is_removable_media_device() {
-                return Err(AtaIoError::UnsupportedOperation);
-            }
-
             super::pio::ATAPIO { drive: self }.write(lba, input)
         }
     }

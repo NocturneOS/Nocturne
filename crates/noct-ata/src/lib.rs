@@ -2,8 +2,6 @@
 
 extern crate alloc;
 
-use core::alloc::Layout;
-
 use alloc::{boxed::Box, vec};
 use noct_cpu::CPURegisters;
 use noct_interrupts::handler::register_interrupt_handler;
