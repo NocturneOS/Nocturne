@@ -54,6 +54,14 @@ pub enum Error {
     ExecFormat = 22,
     /// No child process with the given PID to wait for.
     NoChild = 23,
+    /// Specified address is already in use
+    AddressInUse = 24,
+    /// Connection aborted.
+    ConnectionAborted = 25,
+    /// Connection timed out.
+    TimedOut = 26,
+    /// Connection refused.
+    ConnectionRefused = 27,
     /// A kind of error that hasn't documented here yet.
     Unknown = 0xFFFF,
 }
