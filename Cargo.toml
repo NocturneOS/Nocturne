@@ -42,7 +42,7 @@ members = [
     "crates/noct-ioport",
     "crates/noct-acpi", "crates/noct-cmdline-parser", "crates/noct-ata",
     "crates/noct-audio"
-, "crates/noct-ac97", "crates/noct-apic", "crates/noct-pic"]
+, "crates/noct-ac97", "crates/noct-apic", "crates/noct-pic", "crates/noct-net"]
 resolver = "2"
 
 [dependencies]
