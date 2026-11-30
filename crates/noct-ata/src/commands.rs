@@ -12,6 +12,9 @@ pub const ATA_CMD_PACKET: u8 = 0xA0;
 pub const ATA_CMD_IDENTIFY_PACKET: u8 = 0xA1;
 pub const ATA_CMD_IDENTIFY: u8 = 0xEC;
 
+/// Feature bit in the PACKET command that selects DMA for the data phase.
+pub const ATAPI_PKT_DMA: u8 = 1 << 0;
+
 pub const ATAPI_CMD_READY: u8 = 0x00;
 pub const ATAPI_CMD_RQ_SENSE: u8 = 0x03;
 pub const ATAPI_CMD_START_STOP: u8 = 0x1B;
