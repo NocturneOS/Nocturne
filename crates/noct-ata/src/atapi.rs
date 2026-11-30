@@ -6,22 +6,32 @@ use crate::{
     drive::AtaPhysicalDrive,
     error::{AtaIoError, ATAIOResult, ATAResult},
     ide_400ns_delay, ide_poll, ide_select_drive,
-    regs::{ATA_REG_COMMAND, ATA_REG_DATA, ATA_REG_ERROR, ATA_REG_LBA1, ATA_REG_LBA2},
+    regs::{
+        ATA_REG_COMMAND, ATA_REG_DATA, ATA_REG_FEATURES, ATA_REG_LBA1, ATA_REG_LBA2,
+    },
 };
 
-pub fn send_scsi(drive: &AtaPhysicalDrive, lba: u16, command: &[u16]) -> ATAResult<()> {
-    assert!(command.len() <= 16);
-
+/// Loads the taskfile registers needed by the PACKET command.
+pub(crate) fn prepare_packet(drive: &AtaPhysicalDrive, features: u8, byte_count_limit: u16) {
     ide_select_drive(drive.bus, drive.drive);
 
     let port = drive.pio_port();
 
     unsafe {
-        port.offset(ATA_REG_ERROR).write8(0);
-        port.offset(ATA_REG_LBA1).write8((lba & 0xff) as _);
-        port.offset(ATA_REG_LBA2).write8(((lba >> 8) & 0xff) as _);
-        port.offset(ATA_REG_COMMAND).write8(ATA_CMD_PACKET);
+        // features is 0 for PIO, but 1 for DMA.
+        port.offset(ATA_REG_FEATURES).write8(features);
+        port.offset(ATA_REG_LBA1).write8((byte_count_limit & 0xff) as _);
+        port.offset(ATA_REG_LBA2).write8(((byte_count_limit >> 8) & 0xff) as _);
     }
+}
+
+/// Just issue the PACKET command and send the packet.
+pub(crate) fn issue_packet(drive: &AtaPhysicalDrive, command: &[u16]) -> ATAResult<()> {
+    assert!(command.len() <= 16);
+
+    let port = drive.pio_port();
+
+    unsafe { port.offset(ATA_REG_COMMAND).write8(ATA_CMD_PACKET) };
 
     ide_400ns_delay(drive.bus.io());
 
@@ -32,24 +42,46 @@ pub fn send_scsi(drive: &AtaPhysicalDrive, lba: u16, command: &[u16]) -> ATAResu
     Ok(())
 }
 
-pub fn send_scsi8(drive: &AtaPhysicalDrive, lba: u16, command: &[u8]) -> ATAResult<()> {
-    assert_eq!(command.len(), 12);
-
-    // SAFETY: `assert!` checked that slice has needed amount of bytes.
-    let command16 = unsafe {
-        [
-            (*command.get_unchecked(1) as u16) << 8 | (*command.get_unchecked(0) as u16),
-            (*command.get_unchecked(3) as u16) << 8 | (*command.get_unchecked(2) as u16),
-            (*command.get_unchecked(5) as u16) << 8 | (*command.get_unchecked(4) as u16),
-            (*command.get_unchecked(7) as u16) << 8 | (*command.get_unchecked(6) as u16),
-            (*command.get_unchecked(9) as u16) << 8 | (*command.get_unchecked(8) as u16),
-            (*command.get_unchecked(11) as u16) << 8 | (*command.get_unchecked(10) as u16),
-        ]
-    };
-
-    send_scsi(drive, lba, &command16)
+pub fn send_scsi(drive: &AtaPhysicalDrive, lba: u16, command: &[u16]) -> ATAResult<()> {
+    prepare_packet(drive, 0, lba);
+    issue_packet(drive, command)
 }
 
+pub(crate) fn cdb_to_words(command: &[u8]) -> [u16; 6] {
+    assert_eq!(command.len(), 12);
+
+    let mut words = [0u16; 6];
+
+    for (word, bytes) in words.iter_mut().zip(command.chunks_exact(2)) {
+        *word = (bytes[0] as u16) | ((bytes[1] as u16) << 8);
+    }
+
+    words
+}
+
+pub fn send_scsi8(drive: &AtaPhysicalDrive, lba: u16, command: &[u8]) -> ATAResult<()> {
+    send_scsi(drive, lba, &cdb_to_words(command))
+}
+
+/// Builds SCSI READ(12) packet.
+pub(crate) fn build_read_cdb(lba: u32, count: u32) -> [u8; 12] {
+    [
+        ATAPI_CMD_READ,
+        0,                            // Reserved or flags (usually zero)
+        ((lba >> 0x18) & 0xFF) as u8, // LBA
+        ((lba >> 0x10) & 0xFF) as u8,
+        ((lba >> 0x08) & 0xFF) as u8,
+        ((lba >> 0x00) & 0xFF) as u8,
+        ((count >> 0x18) & 0xFF) as u8, // Sector count
+        ((count >> 0x10) & 0xFF) as u8,
+        ((count >> 0x08) & 0xFF) as u8,
+        ((count >> 0x00) & 0xFF) as u8,
+        0, // Reserved (usually zero)
+        0, // Control (usually zero)
+    ]
+}
+
+/// Receives the size of pending transfer.
 pub fn receive_size_of_transfer(drive: &AtaPhysicalDrive) -> ATAResult<u16> {
     ide_poll(drive.bus.io())?;
 
@@ -95,24 +127,13 @@ pub fn read_sectors(drive: &AtaPhysicalDrive, lba: u32, buffer: &mut [u8]) -> AT
     // SAFETY: For ATAPI devices, the block size is always sepcified, so unwrap will always succeed.
     let blksize = unsafe { drive.block_size().unwrap_unchecked() };
 
-    assert!(buffer.len().is_multiple_of(blksize));
+    if !buffer.len().is_multiple_of(blksize) {
+        return Err(AtaIoError::InvalidBuffer);
+    }
 
     let count = buffer.len() / blksize;
 
-    let command: [u8; 12] = [
-        ATAPI_CMD_READ,
-        0,                            // Reserved or flags (usually zero)
-        ((lba >> 0x18) & 0xFF) as u8, // LBA
-        ((lba >> 0x10) & 0xFF) as u8,
-        ((lba >> 0x08) & 0xFF) as u8,
-        ((lba >> 0x00) & 0xFF) as u8,
-        ((count >> 0x18) & 0xFF) as u8, // Sector count
-        ((count >> 0x10) & 0xFF) as u8,
-        ((count >> 0x08) & 0xFF) as u8,
-        ((count >> 0x00) & 0xFF) as u8,
-        0, // Reserved (usually zero)
-        0, // Control (usually zero)
-    ];
+    let command = build_read_cdb(lba, count as u32);
 
     send_scsi8(drive, blksize as _, &command).map_err(AtaIoError::ControllerError)?;
 
