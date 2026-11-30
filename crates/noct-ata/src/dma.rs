@@ -1,23 +1,38 @@
-use noct_diskman::drive::Drive;
 use noct_logger::qemu_log;
+use noct_ioport::IOPort;
 
 use super::dma_prdt::Prdt;
 use crate::{
     ATADrive,
-    atapi::send_scsi,
-    commands::{ATA_CMD_READ_DMA_EXT, ATA_CMD_WRITE_DMA_EXT, ATAPI_CMD_READ},
+    atapi,
+    commands::{ATA_CMD_READ_DMA_EXT, ATA_CMD_WRITE_DMA_EXT, ATAPI_PKT_DMA},
     drive::AtaPhysicalDrive,
-    error::{ATAIOResult, AtaIoError},
-    ide_poll,
+    error::{AtaError, ATAIOResult, AtaIoError},
+    flags::{ATA_SR_DF, ATA_SR_ERR},
     io::ATAIO,
     regs::{
-        ATA_REG_COMMAND, ATA_REG_HDDEVSEL, ATA_REG_LBA0, ATA_REG_LBA1, ATA_REG_LBA2,
-        ATA_REG_SECCOUNT0,
+        ATA_REG_COMMAND, ATA_REG_ERROR, ATA_REG_HDDEVSEL, ATA_REG_LBA0, ATA_REG_LBA1,
+        ATA_REG_LBA2, ATA_REG_SECCOUNT0, ATA_REG_STATUS,
     },
 };
 
+// TODO: ATAPI is not only on these IDs, those controllers may come from other vendors.
+// TODO: Device manager.
 const PCI_VENDOR: u16 = 0x8086;
 const PCI_DEVICE: u16 = 0x7010;
+
+/// Start the DMA transfer.
+pub const BM_CMD_START: u8 = 0x01;
+/// Transfer direction (device -> memory).
+pub const BM_CMD_DIR_READ: u8 = 0x08;
+
+/// Flag: The controller reported an error.
+pub const BM_STATUS_ERROR: u8 = 0x02;
+/// Flag: The transfer finished.
+pub const BM_STATUS_INT: u8 = 0x04;
+
+/// It turns out that ATAPI drives can transfer at most 63 KiB per PIO block.
+const ATAPI_MAX_BCL: usize = 63 * 1024;
 
 pub(super) static DMA_IO_PORT: spin::Once<u16> = spin::Once::new();
 
@@ -57,33 +72,174 @@ impl ATAIO for ATADMA<'_> {
     }
 }
 
-pub fn fill_prdt(prdt: &mut Prdt, buffer: &[u8]) {
+pub fn fill_prdt(prdt: &mut Prdt, buffer: &[u8]) -> Result<(), ()> {
     prdt.clear();
 
-    // TODO: Improvement: Make them extents
-    let chunk_size = noct_mem::get_page_size();
-    let chunks_count = buffer.chunks(chunk_size).count();
+    let page_size = noct_mem::get_page_size();
+    let mut offset = 0;
+    let mut index = 0;
 
-    for (i, chunk) in buffer.chunks(chunk_size).enumerate() {
-        let buf_virt = chunk.as_ptr().addr();
-        let buf_phys = noct_mem::paging::virt2phys_precise(buf_virt).unwrap();
+    // Split at virtual page boundaries: every entry then describes memory
+    // that stays inside a single (physically contiguous) page.
+    while offset < buffer.len() {
+        let virt_addr = buffer.as_ptr().addr() + offset;
+        let offset_in_page = virt_addr & (page_size - 1);
+        let chunk_len = (page_size - offset_in_page).min(buffer.len() - offset);
 
-        // qemu_log!("V{buf_virt:x?} -> P{buf_phys:x?}");
+        let buf_phys = noct_mem::paging::virt2phys_precise(virt_addr).ok_or(())?;
+
+        let is_last = offset + chunk_len == buffer.len();
 
         prdt.set(
-            i,
-            buf_phys.try_into().unwrap(),
-            chunk.len().try_into().unwrap(),
-            chunks_count == i + 1,
-        )
-        .unwrap();
+            index,
+            buf_phys.try_into().map_err(|_| ())?,
+            chunk_len.try_into().map_err(|_| ())?,
+            is_last,
+        )?;
+
+        offset += chunk_len;
+        index += 1;
     }
 
-    // for i in 0..chunks_count {
-    //     let entry = prdt.get(i).unwrap();
+    Ok(())
+}
 
-    //     qemu_log!("PRDT {i}: {:#010x}: {:#06x}; LAST: {}", entry.buffer_phys(), entry.transfer_size(), entry.is_last());
-    // }
+fn wait_for_dma(dma: &IOPort, pio: IOPort) -> ATAIOResult<()> {
+    let mut timeout = 10_000_000usize;
+
+    loop {
+        let status = unsafe { dma.offset(2).read8() };
+
+        if (status & BM_STATUS_ERROR) != 0 {
+            return Err(AtaIoError::ControllerError(AtaError::ErrorSet(unsafe {
+                pio.offset(ATA_REG_ERROR).read8()
+            })));
+        }
+
+        if (status & BM_STATUS_INT) != 0 {
+            break;
+        }
+
+        if timeout == 0 {
+            return Err(AtaIoError::ControllerError(AtaError::TimedOut));
+        }
+
+        timeout -= 1;
+
+        unsafe { core::arch::asm!("pause") };
+    }
+
+    // Wait for the device to leave BSY before looking at its status.
+    crate::ide_poll_bsy(pio.addr(), 65535).map_err(AtaIoError::ControllerError)?;
+
+    // Check for error.
+    let ide_status = unsafe { pio.offset(ATA_REG_STATUS).read8() };
+
+    if (ide_status & (ATA_SR_ERR | ATA_SR_DF)) != 0 {
+        return Err(AtaIoError::ControllerError(AtaError::ErrorSet(unsafe {
+            pio.offset(ATA_REG_ERROR).read8()
+        })));
+    }
+
+    Ok(())
+}
+
+pub fn read_atapi(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
+    let block_size = drv.info().sector_size();
+
+    if block_size == 0 || !output.len().is_multiple_of(block_size) {
+        return Err(AtaIoError::InvalidBuffer);
+    }
+
+    let sector_count = output.len() / block_size;
+
+    if sector_count == 0 {
+        return Ok(());
+    }
+
+    if lba > u32::MAX as u64 || lba.checked_add(sector_count as u64).is_none() {
+        return Err(AtaIoError::InvalidLBA);
+    }
+
+    if sector_count > u32::MAX as usize {
+        return Err(AtaIoError::InvalidBuffer);
+    }
+
+    let dma = drv
+        .dma_io_port()
+        .ok_or(AtaIoError::DMAControllerNotInitialized)?;
+
+    let page_size = noct_mem::get_page_size();
+    // Entry count
+    let prdt_entries = drv
+        .prdt
+        .as_ref()
+        .map(|prdt| prdt.entry_count())
+        .ok_or(AtaIoError::DMAControllerNotInitialized)?;
+
+    // Leave one entry of slack for buffers that do not start page-aligned.
+    let max_transfer_bytes = prdt_entries.saturating_sub(1) * page_size;
+    let max_sectors = (max_transfer_bytes / block_size).max(1);
+
+    let mut current_lba = lba;
+    let mut remaining = sector_count;
+
+    // Transfer block by block.
+    while remaining > 0 {
+        let this_sectors = remaining.min(max_sectors);
+        let byte_offset = (sector_count - remaining) * block_size;
+        let chunk = &mut output[byte_offset..byte_offset + this_sectors * block_size];
+
+        let prdt_phys = {
+            let prdt = drv
+                .prdt
+                .as_mut()
+                .ok_or(AtaIoError::DMAControllerNotInitialized)?;
+
+            fill_prdt(prdt, chunk).map_err(|_| AtaIoError::InvalidBuffer)?;
+
+            prdt.phys()
+        };
+
+        let byte_count_limit = (this_sectors * block_size).min(ATAPI_MAX_BCL);
+        let byte_count_limit = (byte_count_limit + 1) & !1;
+
+        atapi::prepare_packet(drv, ATAPI_PKT_DMA, byte_count_limit as u16);
+
+        unsafe {
+            // Clear stale interrupt/error flags.
+            dma.offset(2).write8(BM_STATUS_INT | BM_STATUS_ERROR);
+            // Load the PRD table.
+            dma.offset(4).write32(prdt_phys);
+            // Select the direction, making sure START is clear.
+            dma.offset(0).write8(BM_CMD_DIR_READ);
+        }
+
+        // Use "procedural" CDB generation.
+        let cdb = atapi::build_read_cdb(current_lba as u32, this_sectors as u32);
+
+        let transfer_result = atapi::issue_packet(drv, &atapi::cdb_to_words(&cdb))
+            .map_err(AtaIoError::ControllerError)
+            .and_then(|_| {
+                // The device owns the data phase now.
+                // Start transfer.
+                unsafe { dma.offset(0).write8(BM_CMD_DIR_READ | BM_CMD_START) };
+
+                wait_for_dma(&dma, drv.pio_port())
+            });
+
+        unsafe {
+            dma.offset(0).write8(0);
+            dma.offset(2).write8(BM_STATUS_INT | BM_STATUS_ERROR);
+        }
+
+        transfer_result?;
+
+        current_lba += this_sectors as u64;
+        remaining -= this_sectors;
+    }
+
+    Ok(())
 }
 
 pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
@@ -112,7 +268,7 @@ pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOR
     };
     let prdt = drv.prdt.as_mut().unwrap();
 
-    fill_prdt(prdt, output);
+    fill_prdt(prdt, output).map_err(|_| AtaIoError::InvalidBuffer)?;
 
     let max_sectors_per_transfer = 65536;
     let mut current_lba = lba;
@@ -141,8 +297,8 @@ pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOR
         };
 
         unsafe {
-            dma.offset(0).write8(8);
-            dma.offset(2).write8(6);
+            dma.offset(0).write8(BM_CMD_DIR_READ);
+            dma.offset(2).write8(BM_STATUS_INT | BM_STATUS_ERROR);
             dma.offset(4).write32(prdt.phys());
 
             pio.offset(ATA_REG_HDDEVSEL)
@@ -161,7 +317,7 @@ pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOR
 
             super::ide_poll_drq(pio.addr(), 65535).unwrap();
 
-            dma.write8(9);
+            dma.write8(BM_CMD_DIR_READ | BM_CMD_START);
         }
 
         super::ide_poll_bsy(pio.addr(), 65535).unwrap();
@@ -171,7 +327,7 @@ pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOR
         loop {
             let st = unsafe { status_port.read8() };
 
-            if (st & 0x04) != 0 {
+            if (st & BM_STATUS_INT) != 0 {
                 break;
             }
         }
@@ -211,7 +367,7 @@ pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResul
     };
     let prdt = drv.prdt.as_mut().unwrap();
 
-    fill_prdt(prdt, input);
+    fill_prdt(prdt, input).map_err(|_| AtaIoError::InvalidBuffer)?;
 
     let max_sectors_per_transfer = 65536;
     let mut current_lba = lba;
@@ -240,8 +396,8 @@ pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResul
         };
 
         unsafe {
-            dma.offset(0).write8(0);
-            dma.offset(2).write8(6);
+            dma.offset(0).write8(0);   // No Read flag - it's Write.
+            dma.offset(2).write8(BM_STATUS_INT | BM_STATUS_ERROR);
             dma.offset(4).write32(prdt.phys());
 
             pio.offset(ATA_REG_HDDEVSEL)
@@ -260,7 +416,7 @@ pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResul
 
             super::ide_poll_drq(pio.addr(), 65535).unwrap();
 
-            dma.write8(1);
+            dma.write8(BM_CMD_START);
         }
 
         super::ide_poll_bsy(pio.addr(), 65535).unwrap();
@@ -270,7 +426,7 @@ pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResul
         loop {
             let st = unsafe { status_port.read8() };
 
-            if (st & 0x04) != 0 {
+            if (st & BM_STATUS_INT) != 0 {
                 break;
             }
         }

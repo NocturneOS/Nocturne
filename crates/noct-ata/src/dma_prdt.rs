@@ -84,6 +84,11 @@ impl Prdt {
         self.prdt_virt_addr.get(idx)
     }
 
+    /// Maximum number of entries the PRD table can hold.
+    pub fn entry_count(&self) -> usize {
+        self.prdt_virt_addr.len()
+    }
+
     pub fn phys(&self) -> u32 {
         self.prdt_phys_addr.try_into().unwrap()
     }
