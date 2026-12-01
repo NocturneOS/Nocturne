@@ -15,12 +15,6 @@ bitflags! {
     pub struct OpenFlags: u32 {
         // First flags are copied from noct_fsman::FileOpenFlags
         const Directory = 1 << 5;
-
-        // That flag indicates that operation won't block the calling thread on data.
-        // It only has effect on input device descriptors.
-        // For example if no event are pending, the read operation on eventqueue fd will return 0,
-        // instead of pausing the thread.
-        const NoBlock = 1 << 10;
     }
 }
 
@@ -86,7 +80,7 @@ pub fn read(fd: usize, data: usize, len: usize, _: usize, _: usize) -> Result<us
 
     enum ReadAction {
         TerminalInput,
-        Event(Option<noct_input::event::InputEvent>),
+        Event(Option<noct_input::event::InputEvent>, bool),
     }
 
     loop {
@@ -98,12 +92,12 @@ pub fn read(fd: usize, data: usize, len: usize, _: usize, _: usize) -> Result<us
             match &mut fd_val.res {
                 ResourceDescriptor::Null => return Ok(0),
                 ResourceDescriptor::TerminalInput => ReadAction::TerminalInput,
-                ResourceDescriptor::EventQueue(queue) => {
+                ResourceDescriptor::EventQueue(queue, is_blocking) => {
                     if len < noct_input::event::EVENT_WIRE_SIZE {
                         return Err(Error::InvalidArgument);
                     }
 
-                    ReadAction::Event(queue.get_raw())
+                    ReadAction::Event(queue.get_raw(), *is_blocking)
                 }
                 ResourceDescriptor::FileStream(file_handle) => {
                     let read_bytes = file_handle.read(slice)?;
@@ -125,12 +119,16 @@ pub fn read(fd: usize, data: usize, len: usize, _: usize, _: usize) -> Result<us
                     return Ok(1);
                 }
             }
-            ReadAction::Event(Some(event)) => {
+            ReadAction::Event(Some(event), _) => {
                 let written = event.serialize_into(slice).ok_or(Error::MemoryError)?;
 
                 return Ok(written);
             }
-            ReadAction::Event(None) => {}
+            ReadAction::Event(None, false) => {
+                // If the event queue is non-blocking and there are no events yet, just return 0 without writing any data.
+                return Ok(0);
+            }
+            ReadAction::Event(None, true) => {}
         }
 
         // No data yet. A real wait queue can replace this polling loop later;

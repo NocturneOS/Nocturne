@@ -410,6 +410,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-net"
+version = "0.1.0"
+
+[[package]]
 name = "noct-pci"
 version = "0.1.0"
 dependencies = [

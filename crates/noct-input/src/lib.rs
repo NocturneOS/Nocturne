@@ -34,9 +34,6 @@ pub fn input_pending() -> bool {
     !INPUT_RING.is_empty()
 }
 
-/// Global keyboard buffer (kernel-wide). Used everywhere.
-// static EVENT_QUEUE: RwLock<spin::Once<EventQueue>> = RwLock::new(Once::new());
-
 /// A definition of Keyboard buffer. It's just a pre-allocated vector, but functionality can be extended soon and new fields may be added.
 pub struct EventQueue {
     buffer: VecDeque<InputEvent>,
@@ -79,36 +76,3 @@ impl EventQueue {
         self.buffer.pop_front()
     }
 }
-
-// /// Initializes the global keyboard buffer.
-// ///
-// /// # Safety
-// /// - Keyboard buffer MUST be called before others
-// pub fn init() {
-//     without_interrupts(|| {
-//         EVENT_QUEUE.write().call_once(|| EventQueue::new());
-//     });
-// }
-
-// /// Puts a event into a buffer (called from driver).
-// pub fn put(event: InputEvent) {
-//     without_interrupts(|| {
-//         EVENT_QUEUE.write().get_mut().unwrap().push(event);
-//     });
-// }
-
-// /// Gets a character from a buffer.
-// pub fn get() -> InputEvent {
-//     loop {
-//         if let Some(event) = without_interrupts(|| {
-//             EVENT_QUEUE.write().get_mut().unwrap().get_raw()
-//         }) {
-//             return event;
-//         }
-
-//         // TODO: Uncomment that when SMP is implemented.
-//         // core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::Acquire);
-
-//         noct_sched::yield_now();
-//     }
-// }

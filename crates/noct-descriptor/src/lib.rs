@@ -20,7 +20,7 @@ pub enum ResourceDescriptor {
     FileStream(noct_fsman::handles::file::FileHandle),
     DirectoryHandle(noct_fsman::handles::directory::DirectoryHandle),
 
-    EventQueue(noct_input::EventQueue),
+    EventQueue(noct_input::EventQueue, bool),
 
     VideoLock(video::VideoHandle)
 }
@@ -51,7 +51,7 @@ impl ResourceDescriptor {
     }
 
     pub fn as_event_queue(&self) -> Option<&noct_input::EventQueue> {
-        if let Self::EventQueue(eq) = self {
+        if let Self::EventQueue(eq, _) = self {
             Some(eq)
         } else {
             None
@@ -59,7 +59,7 @@ impl ResourceDescriptor {
     }
 
     pub fn as_event_queue_mut(&mut self) -> Option<&mut noct_input::EventQueue> {
-        if let Self::EventQueue(eq) = self {
+        if let Self::EventQueue(eq, _) = self {
             Some(eq)
         } else {
             None

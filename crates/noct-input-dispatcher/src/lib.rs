@@ -54,14 +54,14 @@ pub fn register_sink(sink: &'static dyn InputSink) {
     SINKS.lock().push(sink);
 }
 
-pub fn register_this() -> usize {
+pub fn register_this(is_blocking: bool) -> usize {
     let event_queue = EventQueue::new();
 
     let (pid, descriptor_id) = {
         let process = &noct_sched::this_thread().process;
 
         let mut reslock = process.resources.lock();
-        let descriptor = reslock.make(ResourceDescriptor::EventQueue(event_queue));
+        let descriptor = reslock.make(ResourceDescriptor::EventQueue(event_queue, is_blocking));
 
         (process.id, descriptor.id())
     };
