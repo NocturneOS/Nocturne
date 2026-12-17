@@ -240,9 +240,9 @@ pub fn virt2phys(virt_addr: usize) -> Option<usize> {
     }
 
     if (pdpt(pml4t_i)[pdpt_i] & (1 << 7)) != 0 {
-        let page_base = pdpt(pml4t_i)[pdpt_i] & !0x1f_ffff;
+        let page_base = pdpt(pml4t_i)[pdpt_i] & !0x3fff_ffff;
 
-        return Some(page_base /* | (virt_addr & 0x1f_ffff)*/);
+        return Some(page_base);
     }
 
     //
@@ -252,7 +252,7 @@ pub fn virt2phys(virt_addr: usize) -> Option<usize> {
     }
 
     if (pd(pml4t_i, pdpt_i)[pd_i] & (1 << 7)) != 0 {
-        return Some(pd(pml4t_i, pdpt_i)[pd_i] & !0xfff);
+        return Some(pd(pml4t_i, pdpt_i)[pd_i] & !0x1f_ffff);
     }
 
     //
@@ -280,9 +280,9 @@ pub fn virt2phys_precise(virt_addr: usize) -> Option<usize> {
     }
 
     if (pdpt(pml4t_i)[pdpt_i] & (1 << 7)) != 0 {
-        let page_base = pdpt(pml4t_i)[pdpt_i] & !0x1f_ffff;
+        let page_base = pdpt(pml4t_i)[pdpt_i] & !0x3fff_ffff;
 
-        return Some(page_base | (virt_addr & 0x1f_ffff));
+        return Some(page_base | (virt_addr & 0x3fff_ffff));
     }
 
     //
@@ -292,9 +292,9 @@ pub fn virt2phys_precise(virt_addr: usize) -> Option<usize> {
     }
 
     if (pd(pml4t_i, pdpt_i)[pd_i] & (1 << 7)) != 0 {
-        let page_base = pd(pml4t_i, pdpt_i)[pd_i] & !0xfff;
+        let page_base = pd(pml4t_i, pdpt_i)[pd_i] & !0x1f_ffff;
 
-        return Some(page_base | (virt_addr & 0x1ff_fff));
+        return Some(page_base | (virt_addr & 0x1f_ffff));
     }
 
     //
@@ -303,7 +303,7 @@ pub fn virt2phys_precise(virt_addr: usize) -> Option<usize> {
         return None;
     }
 
-    Some(pt(pml4t_i, pdpt_i, pd_i)[pt_i] & !0xfff)
+    Some((pt(pml4t_i, pdpt_i, pd_i)[pt_i] & !0xfff) | (virt_addr & 0xfff))
 }
 
 #[inline]

@@ -59,6 +59,7 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
             elf.ehdr.e_machine,
             elf::abi::EM_X86_64 | elf::abi::EM_386 | elf::abi::EM_IA_64
         ) {
+            // But currently I didn't implement the compatibility layer/support.
             return Err(LoadError::UnsupportedArchitecture);
         }
     }
