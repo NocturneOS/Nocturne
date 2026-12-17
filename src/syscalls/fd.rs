@@ -1,6 +1,6 @@
-use core::{ffi::CStr, fmt::Write as FmtWrite, time::Duration};
+use core::{fmt::Write as FmtWrite, time::Duration};
 
-use alloc::borrow::ToOwned;
+use alloc::sync::Arc;
 use noct_descriptor::ResourceDescriptor;
 use noct_fsman::handles::file::FileOpenMode;
 use noct_io::{Read, Seek, SeekOffset, Write, error::Error};
@@ -8,7 +8,7 @@ use noct_logger::qemu_log;
 
 use bitflags::bitflags;
 
-use crate::mem::usermem::{copy_user_string, verify_ptr, verify_ptr_range, verify_ptr_range_mut};
+use crate::mem::usermem::{copy_user_string, verify_ptr_range, verify_ptr_range_mut};
 
 bitflags! {
     #[derive(Debug, Clone, Copy)]
@@ -20,7 +20,7 @@ bitflags! {
 
 pub fn open(path: usize, mode: usize, _: usize, _: usize, _: usize) -> Result<usize, Error> {
     let process = &noct_sched::this_thread().process;
-    
+
     let path = copy_user_string(path)?;
 
     // If path is relative, add the CWD to make it absolute.
@@ -28,7 +28,8 @@ pub fn open(path: usize, mode: usize, _: usize, _: usize, _: usize) -> Result<us
     //     path.insert_str(0, &process.cwd());
     // }
 
-    let path = noct_fs::parser::PathParser::resolve(&path, &process.cwd()).ok_or(Error::InvalidPath)?;
+    let path =
+        noct_fs::parser::PathParser::resolve(&path, &process.cwd()).ok_or(Error::InvalidPath)?;
 
     qemu_log!("Opening path: {path:?}");
 
@@ -87,9 +88,11 @@ pub fn read(fd: usize, data: usize, len: usize, _: usize, _: usize) -> Result<us
         let action = {
             let mut lock = process.resources.lock();
 
-            let fd_val = lock.find_mut(fd).ok_or(Error::InvalidHandle)?;
+            let fd_val = Arc::clone(&lock.find_mut(fd).ok_or(Error::InvalidHandle)?.res);
 
-            match &mut fd_val.res {
+            drop(lock);
+
+            match &mut *fd_val.write() {
                 ResourceDescriptor::Null => return Ok(0),
                 ResourceDescriptor::TerminalInput => ReadAction::TerminalInput,
                 ResourceDescriptor::EventQueue(queue, is_blocking) => {
@@ -150,11 +153,13 @@ pub fn write(fd: usize, data: usize, len: usize, _: usize, _: usize) -> Result<u
     let mut lock = process.resources.lock();
 
     // XXX: Or Error::NotFound?
-    let fd_val = lock.find_mut(fd).ok_or(Error::InvalidHandle)?;
+    let fd_val = Arc::clone(&lock.find_mut(fd).ok_or(Error::InvalidHandle)?.res);
+
+    drop(lock);
 
     // qemu_log!("write: fd {fd} -> {:?}", fd_val.res);
 
-    match &mut fd_val.res {
+    match &mut *fd_val.write() {
         ResourceDescriptor::Null => return Ok(0),
         ResourceDescriptor::TerminalOutput => {
             let text = core::str::from_utf8(slice).map_err(|_| Error::InvalidArgument)?;
@@ -185,9 +190,11 @@ pub fn seek(fd: usize, offset: usize, whence: usize, _: usize, _: usize) -> Resu
 
     let mut lock = process.resources.lock();
 
-    let fd_val = lock.find_mut(fd).ok_or(Error::InvalidHandle)?;
+    let fd_val = Arc::clone(&lock.find_mut(fd).ok_or(Error::InvalidHandle)?.res);
 
-    match &mut fd_val.res {
+    drop(lock);
+
+    match &mut *fd_val.write() {
         ResourceDescriptor::Null => Ok(0),
         ResourceDescriptor::FileStream(file_handle) => {
             let so = match whence {
@@ -224,9 +231,11 @@ pub fn tell(fd: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize, 
 
     let mut lock = process.resources.lock();
 
-    let fd_val = lock.find_mut(fd).ok_or(Error::InvalidHandle)?;
+    let fd_val = Arc::clone(&lock.find_mut(fd).ok_or(Error::InvalidHandle)?.res);
 
-    match &mut fd_val.res {
+    drop(lock);
+
+    match &mut *fd_val.write() {
         ResourceDescriptor::Null => Ok(0),
         ResourceDescriptor::FileStream(file_handle) => {
             let value = file_handle.seek(SeekOffset::Current(0));
@@ -246,9 +255,11 @@ pub fn flush(fd: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize,
 
     let mut lock = process.resources.lock();
 
-    let fd_val = lock.find_mut(fd).ok_or(Error::InvalidHandle)?;
+    let fd_val = Arc::clone(&lock.find_mut(fd).ok_or(Error::InvalidHandle)?.res);
 
-    match &mut fd_val.res {
+    drop(lock);
+
+    match &mut *fd_val.write() {
         ResourceDescriptor::Null => Ok(0),
         ResourceDescriptor::TerminalOutput => {
             noct_tty::WRITER.try_lock().ok_or(Error::Busy)?.flush();

@@ -1,5 +1,6 @@
 use core::ffi::c_char;
 
+use alloc::sync::Arc;
 use noct_fsman::NodeId;
 use noct_io::error::Error;
 
@@ -21,9 +22,12 @@ pub fn getdirents(fd: usize, ptr: usize, count: usize, _: usize, _: usize) -> Re
         let proc = noct_sched::this_process();
         let mut res = proc.resources.lock();
 
-        let f = res.find_mut(fd).ok_or(Error::NotFound)?;
+        let f = Arc::clone(&res.find_mut(fd).ok_or(Error::NotFound)?.res);
 
-        let dh = f.res.as_directory_handle_mut().unwrap();
+        drop(res);
+
+        let mut lock = f.write();
+        let dh = lock.as_directory_handle_mut().unwrap();
 
         dh.read_n(count)?
     };

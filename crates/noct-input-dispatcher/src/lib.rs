@@ -4,7 +4,7 @@ extern crate alloc;
 
 use core::time::Duration;
 
-use alloc::vec::Vec;
+use alloc::{sync::Arc, vec::Vec};
 use lazy_static::lazy_static;
 use noct_descriptor::ResourceDescriptor;
 pub use noct_input::*;
@@ -96,8 +96,12 @@ pub fn deliver_event(event: InputEvent) {
             continue;
         };
 
+        let descriptor = descriptor.res.clone();
+
+        drop(resources);
+
         // If there's some, push event there.
-        if let Some(queue) = descriptor.res.as_event_queue_mut() {
+        if let Some(queue) = descriptor.write().as_event_queue_mut() {
             queue.push(event);
         }
     }

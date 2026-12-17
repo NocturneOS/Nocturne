@@ -1,6 +1,7 @@
 #![no_std]
 
-use alloc::vec::Vec;
+use alloc::{sync::Arc, vec::Vec};
+use spin::{Mutex, RwLock};
 
 extern crate alloc;
 
@@ -67,9 +68,11 @@ impl ResourceDescriptor {
     }
 }
 
+pub type SharedResourceDescriptor = Arc<RwLock<ResourceDescriptor>>;
+
 pub struct Descriptor {
     id: usize,
-    pub res: ResourceDescriptor
+    pub res: SharedResourceDescriptor
 }
 
 impl Descriptor {
@@ -93,7 +96,7 @@ impl DescriptorFactory {
 
         self.current_id += 1;
 
-        Descriptor { id: next_id, res }
+        Descriptor { id: next_id, res: Arc::new(RwLock::new(res)) }
     }
 }
 

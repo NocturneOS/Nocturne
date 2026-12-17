@@ -1,3 +1,4 @@
+use alloc::sync::Arc;
 use noct_descriptor::{ResourceDescriptor, video::VideoHandle};
 use noct_io::error::{Error, FromPrimitive};
 use noct_logger::qemu_log;
@@ -125,15 +126,29 @@ pub fn control(
 
             let reslock = process.resources.lock();
 
+            // Find the video lock.
             let handle = reslock
                 .iter()
-                .filter_map(|x| match x.res {
-                    ResourceDescriptor::VideoLock(ref lk) => Some(lk),
-                    _ => None,
+                .filter_map(|x| {
+                    let desc = x.res.read();
+
+                    match &*desc {
+                        ResourceDescriptor::VideoLock(_) => Some(Arc::clone(&x.res)),
+                        _ => None,
+                    }
                 })
                 .next();
 
-            let binding = handle.ok_or(Error::InvalidHandle)?;
+            drop(reslock);
+
+            let lock_binding = handle.ok_or(Error::InvalidHandle)?;
+
+            let lock = lock_binding.write();
+
+            let binding = match &*lock {
+                ResourceDescriptor::VideoLock(lk) => lk,
+                _ => unreachable!(),
+            };
 
             let vm_addr = binding.map_ctx().vm_addr();
 
@@ -164,14 +179,18 @@ pub fn control(
 /// Returns 0 if lock was acquired before and it was successfully closed.
 pub fn release(_: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize, Error> {
     let process = &noct_sched::this_thread().process;
- 
+
     let mut reslock = process.resources.lock();
 
     let handle = reslock
         .iter()
-        .filter_map(|x| match x.res {
-            ResourceDescriptor::VideoLock(_) => Some(x.id()),
-            _ => None,
+        .filter_map(|x| {
+            let desc = x.res.read();
+
+            match &*desc {
+                ResourceDescriptor::VideoLock(_) => Some(x.id()),
+                _ => None,
+            }
         })
         .next();
 

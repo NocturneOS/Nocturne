@@ -466,18 +466,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "noct-rtl8139"
-version = "0.1.0"
-dependencies = [
- "noct-interrupts",
- "noct-ioport",
- "noct-logger",
- "noct-mem",
- "noct-net",
- "noct-pci",
-]
-
-[[package]]
 name = "noct-sched"
 version = "0.1.0"
 dependencies = [
