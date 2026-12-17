@@ -3,7 +3,7 @@
 #![feature(get_disjoint_mut_helpers)]
 #![feature(core_io)]
 
-use core::{panic::PanicInfo, time::Duration};
+use core::panic::PanicInfo;
 
 use alloc::boxed::Box;
 use multiboot2::{BootInformation};

@@ -1,7 +1,4 @@
-use core::{
-    ffi::{CStr, c_char},
-    sync::atomic::Ordering,
-};
+use core::ffi::{CStr, c_char};
 
 use alloc::vec::Vec;
 use noct_elfloader::LoadError;
@@ -52,7 +49,7 @@ pub fn run(
         .map(|&x| unsafe { CStr::from_ptr(x) }.to_str().unwrap())
         .collect::<Vec<_>>();
 
-    let flags = ProgramRunFlags::from_bits_truncate(flags as _);
+    let _flags = ProgramRunFlags::from_bits_truncate(flags as _);
 
     let hdl = match noct_elfloader::spawn(path, &arguments_str) {
         Ok(hdl) => Ok(hdl),

@@ -1,7 +1,7 @@
 use noct_io::error::Error;
 use noct_sched::thread::{ThreadFlags, ThreadPriority};
 
-use crate::mem::usermem::{verify_ptr_range, verify_ptr_range_mut};
+use crate::mem::usermem::verify_ptr_range_mut;
 
 pub fn create(
     entry_point: usize,

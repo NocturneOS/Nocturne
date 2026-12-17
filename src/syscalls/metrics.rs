@@ -84,7 +84,7 @@ impl Serializable for ProcessInfoMetric {
 /// data_size: u16,
 /// ```
 pub fn getmetrics(
-    process_id: usize,
+    _process_id: usize,
     metrics_mask: usize,
     extended_metrics_mask: usize,
     out_buffer: usize,
@@ -142,7 +142,7 @@ pub fn getmetrics(
         metric.write(&mut buffer);
     }
 
-    for i in extended_metrics_mask {
+    for _i in extended_metrics_mask {
         // ...
     }
 

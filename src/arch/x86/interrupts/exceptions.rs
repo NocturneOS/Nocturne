@@ -1,4 +1,4 @@
-use crate::{arch::halt_forever, unwind};
+use crate::arch::halt_forever;
 
 use noct_cpu::CPURegisters;
 use noct_interrupts::handler::register_interrupt_handler;

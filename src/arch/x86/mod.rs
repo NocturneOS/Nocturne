@@ -5,13 +5,13 @@ pub mod timer;
 
 use core::alloc::Layout;
 
-use crate::{arch, kmain, qemu_log};
+use crate::qemu_log;
 
 use noct_mem::paging::PageFlags;
 use noct_spec::units::Size;
 use noct_video::{color_layout::ColorLayout, video_mode::VideoMode};
 
-use multiboot2::{BootInformation, BootInformationHeader};
+use multiboot2::BootInformation;
 
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]

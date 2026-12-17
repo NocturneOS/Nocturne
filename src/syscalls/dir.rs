@@ -1,4 +1,3 @@
-use core::ffi::c_char;
 
 use alloc::sync::Arc;
 use noct_fsman::NodeId;

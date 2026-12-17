@@ -22,7 +22,7 @@ pub fn sleep_nanos(
     Ok(0)
 }
 
-pub fn gettimeofday(tv_ptr: usize, tz_ptr: usize, _: usize, _: usize, _: usize) -> Result<usize, Error> {
+pub fn gettimeofday(tv_ptr: usize, _tz_ptr: usize, _: usize, _: usize, _: usize) -> Result<usize, Error> {
     #[repr(C)]
     struct TimeValue {
         tv_sec: u64,  // time_t
