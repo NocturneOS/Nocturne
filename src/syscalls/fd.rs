@@ -1,7 +1,7 @@
 use core::{fmt::Write as FmtWrite, time::Duration};
 
 use alloc::sync::Arc;
-use noct_descriptor::ResourceDescriptor;
+use noct_descriptor::{DescriptorTag, ResourceDescriptor};
 use noct_fsman::handles::file::FileOpenMode;
 use noct_io::{Read, Seek, SeekOffset, Write, error::Error};
 use noct_logger::qemu_log;
@@ -49,7 +49,7 @@ pub fn open(path: usize, mode: usize, _: usize, _: usize, _: usize) -> Result<us
 
     let mut reslock = process.resources.lock();
 
-    let descr = reslock.make(handle);
+    let descr = reslock.make(handle, DescriptorTag::Default);
 
     Ok(descr.id())
 }

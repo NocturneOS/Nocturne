@@ -14,16 +14,16 @@ pub enum ResourceDescriptor {
 
     // Emulates stdin
     TerminalInput,
-    
+
     // Emulates stdout / stderr
     TerminalOutput,
-    
+
     FileStream(noct_fsman::handles::file::FileHandle),
     DirectoryHandle(noct_fsman::handles::directory::DirectoryHandle),
 
     EventQueue(noct_input::EventQueue, bool),
 
-    VideoLock(video::VideoHandle)
+    VideoLock(video::VideoHandle),
 }
 
 impl ResourceDescriptor {
@@ -43,7 +43,9 @@ impl ResourceDescriptor {
         }
     }
 
-    pub fn as_directory_handle_mut(&mut self) -> Option<&mut noct_fsman::handles::directory::DirectoryHandle> {
+    pub fn as_directory_handle_mut(
+        &mut self,
+    ) -> Option<&mut noct_fsman::handles::directory::DirectoryHandle> {
         if let Self::DirectoryHandle(dh) = self {
             Some(dh)
         } else {
@@ -68,22 +70,33 @@ impl ResourceDescriptor {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DescriptorTag {
+    Default,
+    Video,
+}
+
 pub type SharedResourceDescriptor = Arc<RwLock<ResourceDescriptor>>;
 
 pub struct Descriptor {
     id: usize,
-    pub res: SharedResourceDescriptor
+    tag: DescriptorTag,
+    pub res: SharedResourceDescriptor,
 }
 
 impl Descriptor {
     pub fn id(&self) -> usize {
         self.id
     }
+
+    pub fn tag(&self) -> DescriptorTag {
+        self.tag
+    }
 }
 
 #[derive(Default)]
 struct DescriptorFactory {
-    current_id: usize
+    current_id: usize,
 }
 
 impl DescriptorFactory {
@@ -91,19 +104,23 @@ impl DescriptorFactory {
         Self::default()
     }
 
-    pub fn make(&mut self, res: ResourceDescriptor) -> Descriptor {
+    pub fn make(&mut self, res: ResourceDescriptor, tag: DescriptorTag) -> Descriptor {
         let next_id = self.current_id;
 
         self.current_id += 1;
 
-        Descriptor { id: next_id, res: Arc::new(RwLock::new(res)) }
+        Descriptor {
+            id: next_id,
+            tag,
+            res: Arc::new(RwLock::new(res)),
+        }
     }
 }
 
 #[derive(Default)]
 pub struct Descriptors {
     factory: DescriptorFactory,
-    descriptors: Vec<Descriptor>
+    descriptors: Vec<Descriptor>,
 }
 
 impl Descriptors {
@@ -113,11 +130,11 @@ impl Descriptors {
         // Create basic descriptors
 
         // Stdin
-        descriptors.make(ResourceDescriptor::TerminalInput);
+        descriptors.make(ResourceDescriptor::TerminalInput, DescriptorTag::Default);
         // Stdout
-        descriptors.make(ResourceDescriptor::TerminalOutput);
+        descriptors.make(ResourceDescriptor::TerminalOutput, DescriptorTag::Default);
         // Stderr
-        descriptors.make(ResourceDescriptor::TerminalOutput);
+        descriptors.make(ResourceDescriptor::TerminalOutput, DescriptorTag::Default);
 
         descriptors
     }
@@ -130,8 +147,8 @@ impl Descriptors {
         self.descriptors.iter_mut()
     }
 
-    pub fn make(&mut self, res: ResourceDescriptor) -> &mut Descriptor {
-        let descriptor = self.factory.make(res);
+    pub fn make(&mut self, res: ResourceDescriptor, tag: DescriptorTag) -> &mut Descriptor {
+        let descriptor = self.factory.make(res, tag);
 
         self.descriptors.push_mut(descriptor)
     }

@@ -6,7 +6,7 @@ use core::time::Duration;
 
 use alloc::{sync::Arc, vec::Vec};
 use lazy_static::lazy_static;
-use noct_descriptor::ResourceDescriptor;
+use noct_descriptor::{DescriptorTag, ResourceDescriptor};
 pub use noct_input::*;
 
 use noct_input::event::InputEvent;
@@ -61,7 +61,7 @@ pub fn register_this(is_blocking: bool) -> usize {
         let process = &noct_sched::this_thread().process;
 
         let mut reslock = process.resources.lock();
-        let descriptor = reslock.make(ResourceDescriptor::EventQueue(event_queue, is_blocking));
+        let descriptor = reslock.make(ResourceDescriptor::EventQueue(event_queue, is_blocking), DescriptorTag::Default);
 
         (process.id, descriptor.id())
     };

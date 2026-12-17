@@ -14,8 +14,14 @@ use noct_video::{color_layout::ColorLayout, video_mode::VideoMode};
 use multiboot2::BootInformation;
 
 #[cfg(target_arch = "x86")]
+use multiboot2::BootInformationHeader;
+
+#[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub extern "C" fn __arch_init(multiboot_header: *const BootInformationHeader) -> ! {
+    use crate::arch;
+    use crate::unwind;
+    use crate::kmain;
     use noct_cpu::{gdt, idt, tss};
 
     qemu_log!("Welcome to NocturneOS NK {}!", env!("CARGO_PKG_VERSION"));

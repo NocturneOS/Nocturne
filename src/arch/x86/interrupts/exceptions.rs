@@ -5,6 +5,8 @@ use noct_interrupts::handler::register_interrupt_handler;
 use noct_io::error::{Error, ToPrimitive};
 use noct_logger::qemu_println;
 
+use crate::unwind;
+
 extern "C" fn division_by_zero(regs: &mut CPURegisters) {
     qemu_println!("Division by zero...");
 

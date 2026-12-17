@@ -1,5 +1,5 @@
 use alloc::sync::Arc;
-use noct_descriptor::{ResourceDescriptor, video::VideoHandle};
+use noct_descriptor::{DescriptorTag, ResourceDescriptor, video::VideoHandle};
 use noct_io::error::{Error, FromPrimitive};
 use noct_logger::qemu_log;
 use noct_mem::paging::PageFlags;
@@ -90,10 +90,10 @@ pub fn video_acquire(
         let mut reslock = process.resources.lock();
 
         reslock
-            .make(ResourceDescriptor::VideoLock(VideoHandle::from_lock(
-                real_mode_info,
-                map_ctx,
-            )))
+            .make(
+                ResourceDescriptor::VideoLock(VideoHandle::from_lock(real_mode_info, map_ctx)),
+                DescriptorTag::Video,
+            )
             .id()
     };
 
@@ -129,14 +129,7 @@ pub fn control(
             // Find the video lock.
             let handle = reslock
                 .iter()
-                .filter_map(|x| {
-                    let desc = x.res.read();
-
-                    match &*desc {
-                        ResourceDescriptor::VideoLock(_) => Some(Arc::clone(&x.res)),
-                        _ => None,
-                    }
-                })
+                .filter_map(|x| (x.tag() == DescriptorTag::Video).then(|| Arc::clone(&x.res)))
                 .next();
 
             drop(reslock);
@@ -184,15 +177,8 @@ pub fn release(_: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize
 
     let handle = reslock
         .iter()
-        .filter_map(|x| {
-            let desc = x.res.read();
-
-            match &*desc {
-                ResourceDescriptor::VideoLock(_) => Some(x.id()),
-                _ => None,
-            }
-        })
-        .next();
+        .find(|x| x.tag() == DescriptorTag::Video)
+        .map(|x| x.id());
 
     if let Some(fd) = handle {
         reslock.close(fd);
