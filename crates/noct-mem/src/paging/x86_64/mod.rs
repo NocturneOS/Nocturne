@@ -312,13 +312,21 @@ pub fn is_memory_accessible(addr: usize) -> bool {
 }
 
 pub fn preinit(available_memory_size: usize) {
-    let kernel_start = noct_sysinfo::info_mut().kernel_start;
-    let kernel_end = noct_sysinfo::info_mut().kernel_end;
+    let kernel_start = noct_sysinfo::info().kernel_start;
+    let kernel_end = noct_sysinfo::info().kernel_end;
+    let kernel_area_end = noct_sysinfo::info().kernel_area_end;
 
     let kernel_size = kernel_end - kernel_start;
+    let complete_kernel_size = kernel_area_end - kernel_start;
 
     qemu_log!("Kernel: <{:016x} - {:016x}>", kernel_start, kernel_end);
+    qemu_log!(
+        "Kernel with modules: <{:016x} - {:016x}>",
+        kernel_start,
+        kernel_area_end
+    );
     qemu_log!("Kernel size is: {kernel_size:x}");
+    qemu_log!("Complete kernel size is: {complete_kernel_size:x}");
 
     qemu_log!("Available memory: {:#?}", available_memory_size);
     qemu_log!("Pages: {:?}", available_memory_size / PAGE_SIZE);
@@ -336,8 +344,11 @@ pub fn preinit(available_memory_size: usize) {
 
     qemu_log!("Physical memory bitmap size: {} bytes", phys_bitmap_size);
 
+    // The physical memory bitmap starts at the next page after the kernel area.
+    let bitmap_start = kernel_area_end.next_multiple_of(PAGE_SIZE);
+
     // Combine it together
-    let total_needed_size = kernel_size + phys_bitmap_size;
+    let total_needed_size = (bitmap_start - kernel_start) + phys_bitmap_size;
 
     qemu_log!("Total size: {} bytes", total_needed_size);
 
@@ -345,16 +356,45 @@ pub fn preinit(available_memory_size: usize) {
 
     qemu_log!("Total page count: {}", total_needed_pages);
 
-    /*if total_needed_pages > 512 {
-        // I would allocate a second page table or even recreate a page directory from scratch,
-        // but in this stage we can't have an allocator.
+    let real_kernel_end = kernel_start + total_needed_size;
 
-        // TODO: Use extended pages instead? They don't have to allocate.
-        panic!(
-            "Needed more than one page table for kernel initialization! (Total pages needed: {})",
-            total_needed_pages
+    qemu_log!(
+        "Kernel with modules and bitmap: <{:016x} - {:016x}>",
+        kernel_start,
+        real_kernel_end
+    );
+
+    // The bootstrap page tables only map the first few 2 MiB pages.
+    // Extend the mapping so the kernel, boot modules, and the physical
+    // memory bitmap are all accessible.
+    const EXTENDED_PAGE_SIZE: usize = 0x20_0000;
+
+    let (pml4t_i, pdpt_i, _, _) = vaddr2indices(noct_spec::KERNEL_BASE);
+    let pd_table = pd_mut(pml4t_i, pdpt_i);
+
+    for addr in (noct_spec::KERNEL_BASE..real_kernel_end).step_by(EXTENDED_PAGE_SIZE) {
+        let idx = GlobalPagingArchitecture::index_at_level(addr, 2);
+        let entry = &mut pd_table[idx];
+
+        qemu_log!(
+            "Extended page: {:016x} (present: {})",
+            addr,
+            (*entry & 1) != 0
         );
-    }*/
+
+        // If page is not present, map it.
+        if (*entry & 1) == 0 {
+            let phys = addr - noct_spec::KERNEL_BASE;
+
+            *entry = Page::new(
+                phys,
+                PageFlags::Present | PageFlags::Writeable | PageFlags::Extended,
+            )
+            .raw();
+
+            unsafe { x86::tlb::flush(addr) };
+        }
+    }
 
     // We did all checks, let's list the entries.
 
