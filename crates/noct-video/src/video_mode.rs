@@ -1,6 +1,6 @@
 use noct_spec::units::Size;
 
-use crate::color_layout::{self, ColorLayout};
+use crate::color_layout::ColorLayout;
 
 #[derive(Debug)]
 pub enum VideoModeType {

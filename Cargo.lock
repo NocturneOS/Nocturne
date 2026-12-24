@@ -515,6 +515,7 @@ dependencies = [
  "noct-fsman",
  "noct-io",
  "noct-logger",
+ "noct-time",
  "spin 0.12.3",
  "tarfs",
 ]

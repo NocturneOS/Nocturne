@@ -1,7 +1,7 @@
 #![no_std]
 
 use alloc::vec::Vec;
-use noct_fsman::{entity::{self, EntityType}, handles::{directory::{DirectoryEntry, DirectoryHandle}, file::{FileHandle, FileOpenMode}}};
+use noct_fsman::{entity::{self, EntityType}, handles::{directory::DirectoryHandle, file::{FileHandle, FileOpenMode}}};
 use noct_io::{Read, error::Error};
 
 extern crate alloc;

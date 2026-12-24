@@ -88,7 +88,7 @@ impl ThreadStack {
 
     pub fn from_raw_user_parts(stack_addr: usize, stack_size: usize) -> Self {
         Self {
-            stack_pointer: unsafe { stack_addr + stack_size },
+            stack_pointer: stack_addr + stack_size,
             stack_addr: stack_addr,
             stack_size,
 

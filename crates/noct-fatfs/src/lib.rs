@@ -16,20 +16,18 @@ use alloc::{
     vec,
     vec::Vec,
 };
-use fatfs::{FsOptions, IntoStorage, OemCpConverter, Read, Seek, SeekFrom, Write};
+use fatfs::{FsOptions, OemCpConverter, Read, SeekFrom, Write};
 use noct_fsman::{
     entity::{EntityInfo, EntityType},
     handles::{
         directory::DirectoryHandle,
-        file::{self, FileHandle},
+        file::FileHandle,
     },
 };
 use noct_logger::qemu_log;
 use spin::Mutex;
 
 use crate::handles::{DirectoryHandleEntity, FileHandleEntity};
-
-static FSNAME: &[u8] = b"FATFS\0";
 
 pub struct FAT32Filesystem;
 

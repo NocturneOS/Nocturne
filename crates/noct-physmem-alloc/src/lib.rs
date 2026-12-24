@@ -14,10 +14,10 @@ use noct_logger::qemu_log;
 use noct_spec::{WORD_SIZE, WORD_SIZE_BITS};
 use noct_tools::{interrupt_locker::InterruptLocker, without_interrupts::without_interrupts};
 
-unsafe extern "C" {
-    static IMAGE_VIRT_END: *const ();
-    static IMAGE_PHYS_END: *const ();
-}
+// unsafe extern "C" {
+//     static IMAGE_VIRT_END: *const ();
+//     static IMAGE_PHYS_END: *const ();
+// }
 
 static mut BITMAP_START_VIRT: usize = 0x0;
 

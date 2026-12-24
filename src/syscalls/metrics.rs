@@ -39,9 +39,9 @@ struct MemoryUsageMetric {
 
 impl Serializable for MemoryUsageMetric {
     fn write(&self, buffer: &mut Vec<u8>) {
-        buffer.write(&self.heap_used.to_le_bytes()).unwrap();
-        buffer.write(&self.system_total.to_le_bytes()).unwrap();
-        buffer.write(&self.system_free.to_le_bytes()).unwrap();
+        buffer.write_all(&self.heap_used.to_le_bytes()).unwrap();
+        buffer.write_all(&self.system_total.to_le_bytes()).unwrap();
+        buffer.write_all(&self.system_free.to_le_bytes()).unwrap();
     }
     
     fn raw_len(&self) -> u16 {
@@ -59,8 +59,8 @@ struct ProcessInfoMetric {
 
 impl Serializable for ProcessInfoMetric {
     fn write(&self, buffer: &mut Vec<u8>) {
-        buffer.write(&self.pid.to_le_bytes()).unwrap();
-        buffer.write(&self.thread_count.to_le_bytes()).unwrap();
+        buffer.write_all(&self.pid.to_le_bytes()).unwrap();
+        buffer.write_all(&self.thread_count.to_le_bytes()).unwrap();
     }
 
     fn raw_len(&self) -> u16 {
@@ -137,8 +137,8 @@ pub fn getmetrics(
 
         qemu_log!("Metric: {:#?}", metric);
 
-        buffer.write(&id.to_le_bytes()).unwrap();
-        buffer.write(&metric.raw_len().to_le_bytes()).unwrap();
+        buffer.write_all(&id.to_le_bytes()).unwrap();
+        buffer.write_all(&metric.raw_len().to_le_bytes()).unwrap();
         metric.write(&mut buffer);
     }
 

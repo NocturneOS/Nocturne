@@ -1,7 +1,7 @@
 #![no_std]
 
 use alloc::{sync::Arc, vec::Vec};
-use spin::{Mutex, RwLock};
+use spin::RwLock;
 
 extern crate alloc;
 

@@ -5,8 +5,6 @@ use noct_interrupts::handler::register_interrupt_handler;
 use noct_io::error::{Error, ToPrimitive};
 use noct_logger::qemu_println;
 
-use crate::unwind;
-
 extern "C" fn division_by_zero(regs: &mut CPURegisters) {
     qemu_println!("Division by zero...");
 
@@ -99,16 +97,18 @@ fn common_fault_entry(regs: &mut CPURegisters) {
             regs.userrsp
         }
     };
+    
+    use crate::unwind;
 
     if sp != 0 {
         #[cfg(target_arch = "x86")]
         unsafe {
             unwind::backtrace_extern(regs.ebp as _)
         };
-        // #[cfg(target_arch = "x86_64")]
-        // unsafe {
-        //     unwind::backtrace_extern(regs.rbp as _)
-        // };
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            unwind::backtrace_extern(regs.rbp as _)
+        };
     } else {
         qemu_println!("Stack pointer is NULL. Cannot unwind. Check the scheduler.");
     }

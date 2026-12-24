@@ -148,7 +148,7 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
                     });
             }
 
-            drop(addrspace);
+            let _ = addrspace;
 
             proc.program_image
                 .as_ref()

@@ -4,7 +4,7 @@ extern crate alloc;
 
 use core::time::Duration;
 
-use alloc::{sync::Arc, vec::Vec};
+use alloc::vec::Vec;
 use lazy_static::lazy_static;
 use noct_descriptor::{DescriptorTag, ResourceDescriptor};
 pub use noct_input::*;

@@ -142,27 +142,27 @@ impl acpi::Handler for ACPIHandler {
         unsafe { x86::io::outl(port, value) }
     }
 
-    fn read_pci_u8(&self, address: acpi::PciAddress, offset: u16) -> u8 {
+    fn read_pci_u8(&self, _address: acpi::PciAddress, _offset: u16) -> u8 {
         todo!()
     }
 
-    fn read_pci_u16(&self, address: acpi::PciAddress, offset: u16) -> u16 {
+    fn read_pci_u16(&self, _address: acpi::PciAddress, _offset: u16) -> u16 {
         todo!()
     }
 
-    fn read_pci_u32(&self, address: acpi::PciAddress, offset: u16) -> u32 {
+    fn read_pci_u32(&self, _address: acpi::PciAddress, _offset: u16) -> u32 {
         todo!()
     }
 
-    fn write_pci_u8(&self, address: acpi::PciAddress, offset: u16, value: u8) {
+    fn write_pci_u8(&self, _address: acpi::PciAddress, _offset: u16, _value: u8) {
         todo!()
     }
 
-    fn write_pci_u16(&self, address: acpi::PciAddress, offset: u16, value: u16) {
+    fn write_pci_u16(&self, _address: acpi::PciAddress, _offset: u16, _value: u16) {
         todo!()
     }
 
-    fn write_pci_u32(&self, address: acpi::PciAddress, offset: u16, value: u32) {
+    fn write_pci_u32(&self, _address: acpi::PciAddress, _offset: u16, _value: u32) {
         todo!()
     }
 
@@ -170,7 +170,7 @@ impl acpi::Handler for ACPIHandler {
         todo!()
     }
 
-    fn stall(&self, microseconds: u64) {
+    fn stall(&self, _microseconds: u64) {
         todo!()
     }
 

@@ -221,7 +221,7 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
         ide_poll(io)?;
 
         for i in (0..512).step_by(2) {
-            let word = unsafe { inw(io + ATA_REG_DATA as u16) };
+            let word = unsafe { inw(io + ATA_REG_DATA) };
 
             ide_buf[i] = ((word >> 8) & 0xff) as u8;
             ide_buf[i + 1] = (word & 0xff) as u8;
@@ -287,11 +287,11 @@ fn check_all() {
 }
 
 extern "C" fn primary_bus_irq(_regs: &mut CPURegisters) {
-    unsafe { inb(ATABus::Primary.io() + ATA_REG_STATUS as u16) };
+    unsafe { inb(ATABus::Primary.io() + ATA_REG_STATUS) };
 }
 
 extern "C" fn secondary_bus_irq(_regs: &mut CPURegisters) {
-    unsafe { inb(ATABus::Secondary.io() + ATA_REG_STATUS as u16) };
+    unsafe { inb(ATABus::Secondary.io() + ATA_REG_STATUS) };
 }
 
 pub fn init() {
