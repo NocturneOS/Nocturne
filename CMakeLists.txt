@@ -129,13 +129,6 @@ endif()
 
 # Targets
 
-add_custom_command(
-	TARGET ${KERNEL}
-	COMMAND ${CMAKE_SOURCE_DIR}/utils/chen/target/release/chen ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL}
-	COMMENT "Adding symbols..."
-	POST_BUILD
-)
-
 add_custom_target(
 	check_mb2
 	COMMAND grub-file --is-x86-multiboot2 ${KERNEL}
@@ -144,11 +137,20 @@ add_custom_target(
 	COMMENT "Checking Multiboot2 header..."
 )
 
+
+add_custom_target(
+	make_symbols
+	COMMAND ${CMAKE_SOURCE_DIR}/utils/chen/target/release/chen ${KERNEL}
+	WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+	DEPENDS check_mb2
+	COMMENT "Adding symbols..."
+)
+
 add_custom_target(
 	copy_symbols
 	COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL}.map ${ISO_DIR}/${KERNEL}.map
 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-	DEPENDS check_mb2
+	DEPENDS make_symbols
 	COMMENT "Copying files..."
 )
 

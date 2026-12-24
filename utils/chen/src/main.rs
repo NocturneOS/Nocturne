@@ -26,6 +26,7 @@ fn main() {
         .output();
 
     let data = String::from_utf8(command.unwrap().stdout).unwrap();
+    // let final_result = data;
 
     let mut final_result: Vec<u8> = Vec::with_capacity(data.len());
 
@@ -43,16 +44,19 @@ fn main() {
             continue;
         }
 
-        let address: u64 = u64::from_str_radix(address, 16).unwrap();
-        let mut name = stems.collect::<String>();
+        // let address: u64 = u64::from_str_radix(address, 16).unwrap();
+        // let mut name = stems.collect::<String>();
 
-        if name.len() > 64 {
-            name = name.chars().take(64).collect::<String>() + "...";
-        }
+        // if name.len() > 64 {
+        //     name = name.chars().take(64).collect::<String>() + "...";
+        // }
 
-        final_result.extend_from_slice(&address.to_le_bytes());
-        final_result.extend_from_slice(&(name.len() as u8).to_le_bytes());
-        final_result.extend_from_slice(name.as_bytes());
+        // final_result.extend_from_slice(&address.to_le_bytes());
+        // final_result.extend_from_slice(&(name.len() as u8).to_le_bytes());
+        // final_result.extend_from_slice(name.as_bytes());
+
+        final_result.extend_from_slice(i.as_bytes());
+        final_result.push(b'\n');
     }
 
     let outfilename = binary_file + ".map";
@@ -61,6 +65,7 @@ fn main() {
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .write(true)
+            .truncate(true)
             .open(outfilename)
             .unwrap();
 

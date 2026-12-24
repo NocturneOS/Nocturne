@@ -19,13 +19,18 @@ mod mem;
 mod syscalls;
 mod time;
 mod unwind;
+mod unwind_resolve;
 
 extern crate alloc;
 
+pub static BOOT_INFO_ADDR: spin::Once<usize> = spin::Once::new();
+
 // This entry point is called from `arch_init`.
-fn kmain(boot_info: BootInformation) -> ! {
+fn kmain(boot_info: BootInformation<'static>) -> ! {
     // Now `__arch_init` initialized paging and PMM for us.
     // To make kernel fully initialized we should initialize heap.
+
+    BOOT_INFO_ADDR.call_once(|| boot_info.as_ptr().addr());
 
     heap::init();
 
