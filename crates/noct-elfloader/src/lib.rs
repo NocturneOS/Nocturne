@@ -40,14 +40,24 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
             return Err(LoadError::ElfParser(err));
         }
     };
-
+    
     // 32-bit system allows executing only 32-bit binaries.
-    // TODO: Add backward-compatibility support.
     #[cfg(target_arch = "x86")]
     {
         use elf::file::Class;
-
+        
         if elf.ehdr.class != Class::ELF32 {
+            return Err(LoadError::UnsupportedArchitecture);
+        }
+    }
+
+    // TODO: Add backward-compatibility (running x86 progs on x64) support.
+    #[cfg(any(target_arch = "x86_64"))]
+    {
+        use elf::abi::*;
+
+        if matches!(elf.ehdr.e_machine, EM_386) {
+            // But currently I didn't implement the compatibility layer/support.
             return Err(LoadError::UnsupportedArchitecture);
         }
     }
@@ -55,11 +65,11 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
     // x86-family system allows executing x86 binaries.
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
-        if !matches!(
-            elf.ehdr.e_machine,
-            elf::abi::EM_X86_64 | elf::abi::EM_386 | elf::abi::EM_IA_64
-        ) {
-            // But currently I didn't implement the compatibility layer/support.
+        let is_x86_64 = elf.ehdr.e_machine == elf::abi::EM_X86_64;
+        let is_386 = elf.ehdr.e_machine == elf::abi::EM_386;
+        let is_ia_64 = elf.ehdr.e_machine == elf::abi::EM_IA_64;
+
+        if !(is_x86_64 || is_386 || is_ia_64) {
             return Err(LoadError::UnsupportedArchitecture);
         }
     }
