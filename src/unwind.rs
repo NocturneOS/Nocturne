@@ -2,7 +2,7 @@ use core::arch::asm;
 
 use spin::Mutex;
 
-use crate::{arch, qemu_log};
+use crate::{arch, qemu_log, unwind_resolve};
 
 static IS_BACKTRACING: Mutex<bool> = Mutex::new(false);
 
@@ -22,19 +22,33 @@ pub unsafe extern "C" fn backtrace_extern(bp: usize) {
     *IS_BACKTRACING.lock() = true;
 
     let mut frame = bp as *const Frame;
+    let mut depth = 0;
+    let mut prev_fp = 0usize;
 
-    while !frame.is_null() {
+    // Limit the backtrace with 32 entries for now.
+    while !frame.is_null() && depth < 32 {
+        let fp = frame.addr();
+        if fp <= prev_fp {
+            break;
+        }
+        prev_fp = fp;
+
         let f = unsafe { &*frame };
-        let return_addr = f.lr.addr();
+        let return_addr = f.lr.addr().saturating_sub(1);
 
         if return_addr == 0 {
             break;
         }
 
-        qemu_log!("-  <unknown> ({:#x})", return_addr);
+        let name = unwind_resolve::resolve_symbol(return_addr).unwrap_or("<unknown>");
+
+        qemu_log!("-  {:#x} | {}", return_addr, name);
 
         frame = f.fp as *const _;
+        depth += 1;
     }
+
+    *IS_BACKTRACING.lock() = false;
 }
 
 pub unsafe extern "C" fn backtrace() {
