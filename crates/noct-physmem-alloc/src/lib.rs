@@ -31,6 +31,9 @@ struct PageAllocator {
 
     /// In machine word item count (`usize`).
     bitmap_length: AtomicUsize,
+
+    // Stores a minimal possible bitmap index (`bitmap[n]`) of the next page
+    next_free_hint: AtomicUsize,
 }
 
 impl PageAllocator {
@@ -39,7 +42,9 @@ impl PageAllocator {
             bitmap_start: AtomicPtr::new(core::ptr::null_mut()),
             pages_used: AtomicUsize::new(0),
 
-            bitmap_length: AtomicUsize::new(0)
+            bitmap_length: AtomicUsize::new(0),
+
+            next_free_hint: AtomicUsize::new(0),
         }
     }
 
@@ -116,7 +121,12 @@ impl PageAllocator {
     /// Returns an address in physical memory of free page
     fn first_free_page(&self) -> Option<usize> {
         without_interrupts(|| {
-            for (n, i) in self.bitmap().iter().enumerate() {
+            let start_hint = self
+                .next_free_hint
+                .load(Ordering::Relaxed)
+                .saturating_sub(1);
+
+            for (n, i) in self.bitmap().iter().enumerate().skip(start_hint) {
                 if *i == usize::MAX {
                     continue;
                 }
@@ -143,13 +153,18 @@ impl PageAllocator {
 
         let il = InterruptLocker::lock();
 
+        let start_hint = self
+            .next_free_hint
+            .load(Ordering::Relaxed)
+            .saturating_sub(1);
+
         // Now it's getting complex.
         // Introducing counter we ensure that we found a free cluster (counter == cluster_size)
         // With every iteration:
         // - If we found a free page we increment a counter and save starting page indices.
         // - If counter reached the requested size, convert indices to address and return it.
         // - If we found a used page, reset the counter.
-        'main_loop: for (n, i) in self.bitmap().iter().enumerate() {
+        'main_loop: for (n, i) in self.bitmap().iter().enumerate().skip(start_hint) {
             for nb in 0..WORD_SIZE_BITS {
                 let element = i & (1 << nb);
 
@@ -180,11 +195,21 @@ impl PageAllocator {
         }
     }
 
+    fn update_next_hint(&self, free_addr: usize) {
+        let hint_index = self.next_free_hint.load(Ordering::Acquire);
+        let this_index = Self::addr_to_indices(free_addr).0;
+
+        self.next_free_hint.store(hint_index.min(this_index), Ordering::Release);
+    }
+
     /// Allocate one page of physical memory.
     /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
     pub fn allocate_one(&self) -> Option<usize> {
         without_interrupts(|| {
             let first_free = self.first_free_page()?;
+
+            // NOTE: Do not remove `without_interrupts` here, some changes
+            // can happen between `self.first_free_page` and `self.mark_page`
 
             self.mark_page(first_free, true);
 
@@ -195,28 +220,32 @@ impl PageAllocator {
     /// Allocate one page of physical memory.
     /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
     pub fn allocate_bulk(&self, page_count: usize) -> Option<usize> {
-        let il = InterruptLocker::lock();
+        without_interrupts(|| {
+            let first_free = self.first_free_cluster(page_count)?;
 
-        let first_free = self.first_free_cluster(page_count)?;
+            for i in 0..page_count {
+                let addr = first_free + (i * PAGE_SIZE);
 
-        for i in 0..page_count {
-            let addr = first_free + (i * PAGE_SIZE);
+                self.mark_page(addr, true);
+            }
 
-            self.mark_page(addr, true);
-        }
-
-        drop(il);
-
-        Some(first_free)
+            Some(first_free)
+        })
     }
 
     #[inline]
     pub fn free_one(&self, address: usize) {
-        self.mark_page(address, false);
+        without_interrupts(|| {
+            self.update_next_hint(address);
+
+            self.mark_page(address, false);
+        })
     }
 
     pub fn free_bulk(&self, address: usize, page_count: usize) {
         without_interrupts(|| {
+            self.update_next_hint(address);
+
             for i in 0..page_count {
                 self.mark_page(address + (i * PAGE_SIZE), false);
             }
@@ -231,10 +260,7 @@ impl PageAllocator {
         noct_sysinfo::info().physical_memory_pages.unwrap()
     }
 
-    pub fn init(
-        &self,
-        boot: &BootInformation,
-    ) {
+    pub fn init(&self, boot: &BootInformation) {
         let (kernel_area_end, bitmap_size, managed_pages) = {
             let info = noct_sysinfo::info();
 
@@ -248,14 +274,16 @@ impl PageAllocator {
         let managed_memory_end = managed_pages * PAGE_SIZE;
 
         let bitmap_start_virt = kernel_area_end.next_multiple_of(PAGE_SIZE);
-        self.bitmap_start.store(bitmap_start_virt as *mut usize, Ordering::Relaxed);
+        self.bitmap_start
+            .store(bitmap_start_virt as *mut usize, Ordering::Relaxed);
 
         qemu_log!("BITMAP START AT: {:x?}", bitmap_start_virt);
 
         // Calculate bitmap length in usize items;
         assert!(bitmap_size.is_multiple_of(WORD_SIZE));
 
-        self.bitmap_length.store(bitmap_size / WORD_SIZE, Ordering::Relaxed);
+        self.bitmap_length
+            .store(bitmap_size / WORD_SIZE, Ordering::Relaxed);
 
         // Start with all pages reserved.
         // Available regions from the memory map will be freed below.
