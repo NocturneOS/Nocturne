@@ -1,3 +1,7 @@
+use core::sync::atomic::Ordering;
+
+use alloc::vec;
+use alloc::vec::Vec;
 use noct_io::error::Error;
 use noct_sched::thread::{ThreadFlags, ThreadPriority};
 

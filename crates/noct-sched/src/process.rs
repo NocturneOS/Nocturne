@@ -1,16 +1,15 @@
 use core::{
-    ffi::c_char,
     sync::atomic::{
-        AtomicPtr, AtomicU32, AtomicUsize,
-        Ordering,
+        AtomicU32, AtomicU64, AtomicUsize, Ordering,
     },
 };
 
-use alloc::{ffi::CString, string::String, sync::Arc};
+use alloc::{string::{String, ToString}, sync::Arc};
 use lazy_static::lazy_static;
 use noct_elf::ProgramImage;
 use noct_sync::pseudosync::PseudoSync;
 use spin::Mutex;
+use alloc::ffi::CString;
 
 use crate::qemu_log;
 

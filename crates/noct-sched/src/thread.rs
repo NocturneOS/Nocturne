@@ -1,4 +1,4 @@
-use core::sync::atomic::AtomicUsize;
+use core::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize};
 
 use bitflags::bitflags;
 
