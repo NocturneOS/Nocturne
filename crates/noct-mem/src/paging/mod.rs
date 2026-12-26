@@ -14,6 +14,8 @@ cfg_if::cfg_if! {
     }
 }
 
+pub use noct_cpu::PAGE_SIZE;
+
 pub trait PagingHierarchy {
     /// How much paging levels architecture have?
     const LEVELS: usize;

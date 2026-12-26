@@ -6,6 +6,7 @@
 /// C000_0000: BIOS zone
 /// C010_0000: Kernel itself
 /// C010_0000 + KERNEL_SIZE: Physical memory bitmap
+
 use core::{
     ops::Range,
     sync::atomic::{AtomicPtr, AtomicUsize, Ordering},
@@ -16,12 +17,7 @@ use noct_logger::qemu_log;
 use noct_spec::{WORD_SIZE, WORD_SIZE_BITS};
 use noct_tools::{interrupt_locker::InterruptLocker, without_interrupts::without_interrupts};
 
-// FIXME: Temporal
-const PAGE_SIZE: usize = 0x1000;
-
-// static mut BITMAP_START_VIRT: usize = 0x0;
-
-// static PAGES_USED: AtomicUsize = AtomicUsize::new(0);
+use noct_cpu::PAGE_SIZE;
 
 static GLOBAL_PAGE_ALLOCATOR: PageAllocator = PageAllocator::new();
 
@@ -98,17 +94,17 @@ impl PageAllocator {
         let (idx, bitidx) = Self::addr_to_indices(address);
 
         without_interrupts(|| {
-            let data = self.bitmap()[idx];
-            let was_used = (self.bitmap()[idx] & (1 << bitidx)) != 0;
+            let data = &mut self.bitmap_mut()[idx];
+            let was_used = (*data & (1 << bitidx)) != 0;
 
             if is_used {
-                self.bitmap_mut()[idx] = data | (1 << bitidx);
+                *data |= 1 << bitidx;
 
                 if !was_used {
                     self.pages_used.fetch_add(1, Ordering::Release);
                 }
             } else {
-                self.bitmap_mut()[idx] = data & !(1 << bitidx);
+                *data &= !(1 << bitidx);
 
                 if was_used {
                     self.pages_used.fetch_sub(1, Ordering::Release);

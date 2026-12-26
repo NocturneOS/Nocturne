@@ -1,8 +1,7 @@
 // use crate::paging::PageFlags;
 use crate::paging::{Page, PageFlags, PagingHierarchy};
+use noct_cpu::PAGE_SIZE;
 use noct_logger::qemu_log;
-
-pub const PAGE_SIZE: usize = 0x1000;
 
 pub struct X86_64Paging;
 

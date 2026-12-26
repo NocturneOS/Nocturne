@@ -17,8 +17,8 @@ pub struct Heap<PG: PagingHierarchy> {
 
 impl<PG: PagingHierarchy> Heap<PG> {
     pub fn new(heap_base: usize, heap_max: usize) -> Self {
-        let heap_base = heap_base.next_multiple_of(crate::get_page_size());
-        let heap_max = heap_max.next_multiple_of(crate::get_page_size());
+        let heap_base = heap_base.next_multiple_of(crate::paging::PAGE_SIZE);
+        let heap_max = heap_max.next_multiple_of(crate::paging::PAGE_SIZE);
 
         Self {
             phantom: core::marker::PhantomData,
@@ -52,9 +52,8 @@ impl<PG: PagingHierarchy> Heap<PG> {
             return Err(HeapError::AccessBeyondLimits);
         }
 
-        let page_size = crate::get_page_size();
-        let old_top = old_end.next_multiple_of(page_size);
-        let new_top = new_end.next_multiple_of(page_size);
+        let old_top = old_end.next_multiple_of(crate::paging::PAGE_SIZE);
+        let new_top = new_end.next_multiple_of(crate::paging::PAGE_SIZE);
 
         if new_top > old_top {
             let pa = addrspace.alloc_map_multiple_pages(

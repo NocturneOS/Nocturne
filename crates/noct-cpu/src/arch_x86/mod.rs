@@ -7,6 +7,9 @@ pub mod tss;
 
 use core::fmt::Debug;
 
+/// Page size used by CPU.
+pub const PAGE_SIZE: usize = 0x1000;
+
 #[allow(unused)]   // This struct is really never constructed, it's used only for handling interrupts.
 #[repr(C, packed(4))]
 pub struct CPURegisters {

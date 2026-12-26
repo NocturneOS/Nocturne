@@ -384,6 +384,7 @@ version = "0.1.0"
 dependencies = [
  "bitflags 2.13.1",
  "cfg-if",
+ "noct-cpu",
  "noct-logger",
  "noct-physmem-alloc",
  "noct-spec",
@@ -430,6 +431,7 @@ version = "0.1.0"
 dependencies = [
  "multiboot2",
  "noct-boot",
+ "noct-cpu",
  "noct-logger",
  "noct-spec",
  "noct-sysinfo",
