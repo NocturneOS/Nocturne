@@ -69,7 +69,7 @@ set(QEMU_BASE_FLAGS
 	-no-reboot
 	-no-shutdown
 	-m ${QEMU_MEMORY_SIZE}
-	-smp 4
+	-smp 4   # SMP is not implemented yet. But useful when I start doing it.
 	-netdev user,id=net0,net=192.168.111.0,dhcpstart=192.168.111.128,hostfwd=tcp::9999-:9999
 	-device rtl8139,netdev=net0,id=mydev0
 	-object filter-dump,id=dump0,netdev=net0,file=netdump.pcap
