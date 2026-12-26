@@ -152,8 +152,8 @@ pub extern "C" fn __arch_init(multiboot_header: *const BootInformationHeader) ->
         );
     }
 
-    if let Some(mo) = bootinfo.module_tags().last() {
-        let module_end_addr = (mo.end_address() as usize).next_multiple_of(arch::get_page_size());
+    if let Some(module_end) = bootinfo.module_tags().map(|mo| mo.end_address() as usize).max() {
+        let module_end_addr = module_end.next_multiple_of(arch::get_page_size());
 
         for addr in (0..module_end_addr).step_by(arch::get_page_size()) {
             noct_physmem_alloc::mark_page(addr, true);
