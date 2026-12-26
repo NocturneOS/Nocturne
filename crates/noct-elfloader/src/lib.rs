@@ -75,7 +75,7 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
     }
 
     // Turn interrupts off.
-    let il = noct_tools::interrupt_locker::InterruptLocker::lock();
+    let il = noct_sync::interrupt_locker::InterruptLocker::lock();
 
     let proc = noct_sched::create_process_inherit(path);
 

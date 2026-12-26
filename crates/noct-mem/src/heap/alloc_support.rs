@@ -1,6 +1,6 @@
 use core::{alloc::Layout, ops::Range};
 
-use noct_tools::interrupt_locker::InterruptLocker;
+use noct_sync::interrupt_locker::InterruptLocker;
 
 use crate::heap::ArenaAllocator;
 

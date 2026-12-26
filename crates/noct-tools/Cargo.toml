@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-noct-interrupts = { path = "../noct-interrupts" }
+noct-sync = { path = "../noct-sync" }
 noct-time = { path = "../noct-time" }
+
 x86 = "0.52.0"

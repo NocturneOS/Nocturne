@@ -1,6 +1,5 @@
 #![no_std]
 
-pub mod interrupt_locker;
 pub mod without_interrupts;
 
 #[inline]

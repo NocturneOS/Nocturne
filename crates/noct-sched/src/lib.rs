@@ -15,7 +15,7 @@ use alloc::{
 };
 use lazy_static::lazy_static;
 use noct_spec::KERNEL_BASE;
-use noct_tools::interrupt_locker::InterruptLocker;
+use noct_sync::interrupt_locker::InterruptLocker;
 use spin::{Mutex, MutexGuard};
 
 use noct_logger::qemu_log;

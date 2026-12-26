@@ -1,4 +1,4 @@
-use crate::interrupt_locker::InterruptLocker;
+use noct_sync::interrupt_locker::InterruptLocker;
 
 pub fn without_interrupts<T>(f: impl FnOnce() -> T) -> T {
     let locker = InterruptLocker::lock();

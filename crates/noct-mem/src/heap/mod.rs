@@ -3,7 +3,7 @@ mod alloc_support;
 // Re-export the init function for convenience
 pub use alloc_support::{allocate_no_map, init, heap_bounds};
 use noct_logger::qemu_log;
-use noct_tools::interrupt_locker::InterruptLocker;
+use noct_sync::interrupt_locker::InterruptLocker;
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::ops::Range;

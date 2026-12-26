@@ -6,7 +6,7 @@ pub use noct_time;
 
 use core::fmt::{self, Write};
 
-use noct_tools::interrupt_locker::InterruptLocker;
+use noct_sync::interrupt_locker::InterruptLocker;
 
 pub struct SerialWriter {
     pub port: u16,
