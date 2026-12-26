@@ -63,7 +63,13 @@ pub fn threadinfo(
     let out_buf = crate::mem::usermem::verify_ptr_range_mut::<u8>(out_buffer, buffer_size)
         .ok_or(Error::MemoryError)?;
 
-    unsafe { out_buf.copy_from_nonoverlapping(buf.as_ptr(), buffer_size.min(buf.len())) };
+    if buffer_size < buf.len() {
+        return Err(Error::MemoryError);
+    }
 
-    Err(Error::Unimplemented)
+    let write_count = buffer_size.min(buf.len());
+
+    unsafe { out_buf.copy_from_nonoverlapping(buf.as_ptr(), write_count) };
+
+    Ok(write_count)  // return written bytes count
 }

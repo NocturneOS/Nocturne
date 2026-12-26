@@ -11,7 +11,6 @@ bitflags! {
     pub struct MetricFlags: u32 {
         const MemoryUsage = 1 << 0;
         const ProcessInfo = 1 << 1;
-        const ThreadInfo = 1 << 2;
     }
 
     /// Extended metric flags that didn't get into the [`MetricFlags`].
@@ -39,6 +38,8 @@ struct MemoryUsageMetric {
 
 impl Serializable for MemoryUsageMetric {
     fn write(&self, buffer: &mut Vec<u8>) {
+        // NOTE: Values are native-endian intentionally to avoid additional conversion on the userspace.
+
         buffer.write_all(&self.heap_used.to_ne_bytes()).unwrap();
         buffer.write_all(&self.system_total.to_ne_bytes()).unwrap();
         buffer.write_all(&self.system_free.to_ne_bytes()).unwrap();
@@ -59,18 +60,23 @@ struct ProcessInfoMetric {
     cpu_time_ns: u64
 }
 
+const METRIC_MAX_PROC_NAME_LEN: u16 = 32768;
+
 impl Serializable for ProcessInfoMetric {
     fn write(&self, buffer: &mut Vec<u8>) {
+        let current_length = self.name.len().min(METRIC_MAX_PROC_NAME_LEN as _) as u16;
+
         buffer.write_all(&self.pid.to_ne_bytes()).unwrap();
         buffer.write_all(&self.thread_count.to_ne_bytes()).unwrap();
         buffer.write_all(&self.cpu_time_ns.to_ne_bytes()).unwrap();
-        // TODO: Some overflow check?
-        buffer.write_all(&(self.name.len() as u16).to_ne_bytes()).unwrap();
-        buffer.write_all(&self.name.as_bytes()).unwrap();
+        buffer.write_all(&current_length.to_ne_bytes()).unwrap();
+        buffer.write_all(&self.name.as_bytes()[..current_length as usize]).unwrap();
     }
 
     fn raw_len(&self) -> u16 {
-        8 + 8 + 2 + (self.name.len() as u16) + 8
+        let current_length = self.name.len().min(METRIC_MAX_PROC_NAME_LEN as _) as u16;
+
+        8 + 8 + 2 + current_length + 8
     }
 }
 
@@ -103,7 +109,7 @@ pub fn getmetrics(
     // If I even make more than 32 possible flags there (e.g. 64-bit), I won't be able to use them in x86.
     // This is also a reason that I added the `extended_metrics_mask` field.
     let metrics_mask = MetricFlags::from_bits_truncate(metrics_mask as u32);
-    let extended_metrics_mask = MetricFlags::from_bits_truncate(extended_metrics_mask as u32);
+    let extended_metrics_mask = ExtendedMetricFlags::from_bits_truncate(extended_metrics_mask as u32);
 
     for i in metrics_mask {
         let metric: Box<dyn Serializable>;
@@ -158,7 +164,13 @@ pub fn getmetrics(
     let out_buf = crate::mem::usermem::verify_ptr_range_mut::<u8>(out_buffer, buffer_size)
         .ok_or(Error::MemoryError)?;
 
-    unsafe { out_buf.copy_from_nonoverlapping(buffer.as_ptr(), buffer_size.min(buffer.len())) };
+    if buffer_size < buffer.len() {
+        return Err(Error::MemoryError);
+    }
+
+    let write_len = buffer_size.min(buffer.len());
+
+    unsafe { out_buf.copy_from_nonoverlapping(buffer.as_ptr(), write_len) };
 
     Ok(count)
 }

@@ -1,4 +1,4 @@
-.set THREAD_PROCESS, 0x04
+.set PROCESS_PD, 0x04
 .set THREAD_STACK, 0x0C
 
 .set ASP_BASE, 0x28
@@ -51,8 +51,8 @@ __context_switch:
     mov %ecx, 4(%edx)
 
     # Get current process' PD
-    mov THREAD_PROCESS(%esi), %ecx   # PD of current process
-    mov THREAD_PROCESS(%edi), %edx   # PD of next process
+    mov PROCESS_PD(%esi), %ecx   # PD of current process
+    mov PROCESS_PD(%edi), %edx   # PD of next process
 
     cmp %ecx, %edx
     je .done

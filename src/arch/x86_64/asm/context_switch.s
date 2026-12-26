@@ -1,4 +1,4 @@
-.set THREAD_PROCESS, 0x08
+.set PROCESS_PD, 0x08
 .set THREAD_STACK, 0x18
 
 .set ASP_BASE, 0x50
@@ -55,8 +55,8 @@ __context_switch:
     mov %rax, 4(%rbx)
 
     # Get current process' root page directory (RPD)
-    mov THREAD_PROCESS(%rdi), %rax   # RPD of current process
-    mov THREAD_PROCESS(%rdx), %rbx   # RPD of next process
+    mov PROCESS_PD(%rdi), %rax   # RPD of current process
+    mov PROCESS_PD(%rdx), %rbx   # RPD of next process
 
     cmp %rax, %rbx
     je .done

@@ -129,7 +129,7 @@ impl Scheduler {
             last_error: 0.into(),
 
             cpu_time_ns: 0.into(),
-            last_started_ns: 0.into(),
+            last_started_ns: (noct_time::systemclock::get_uptime_nanos() as u64).into(),
 
             // Those fields will be filled automatically on context change
             entry_point: 0,
@@ -298,7 +298,7 @@ impl Scheduler {
             priority,
             wait_reason: (thread::ThreadWaitReason::None).into(),
             cpu_time_ns: 0.into(),
-            last_started_ns: (noct_time::systemclock::get_uptime_nanos() as u64).into(),
+            last_started_ns: 0.into(),
         };
 
         let tcb = Arc::new(tcb);
@@ -620,9 +620,9 @@ impl Scheduler {
 
         let next = self.next_task();
 
-        this.state
+        next.state
             .store(ThreadState::Running as _, Ordering::Release);
-
+        
         // If next task is a current task, do not switch contexts.
         if this.id == next.id {
             return;
@@ -1026,27 +1026,41 @@ pub fn set_error(value: usize) {
 }
 
 pub fn thread_cpu_time(t: &Thread) -> u64 {
+    let lk = InterruptLocker::lock();
+
     let this_id = this_thread_id();
     let delta = if t.id == this_id {
-        noct_time::systemclock::get_uptime_nanos() as u64 - t.last_started_ns.load(Ordering::Relaxed)
+        (noct_time::systemclock::get_uptime_nanos() as u64)
+            .saturating_sub(t.last_started_ns.load(Ordering::Relaxed))
     } else {
         0
     };
 
-    t.cpu_time_ns.load(Ordering::Relaxed) + delta
+    let cpu_time_ns = t.cpu_time_ns.load(Ordering::Relaxed);
+
+    drop(lk);
+
+    cpu_time_ns + delta
 }
 
 pub fn process_cpu_time(process: &Process) -> u64 {
+    let lk = InterruptLocker::lock();
+
     let this_t = this_thread();
     let this_proc = &this_t.process;
 
     let delta = if process.id == this_proc.id {
-        noct_time::systemclock::get_uptime_nanos() as u64 - this_t.last_started_ns.load(Ordering::Relaxed)
+        (noct_time::systemclock::get_uptime_nanos() as u64)
+            .saturating_sub(this_t.last_started_ns.load(Ordering::Relaxed))
     } else {
         0
     };
 
-    process.cpu_time_ns.load(Ordering::Relaxed) + delta
+    let cpu_time_ns = process.cpu_time_ns.load(Ordering::Relaxed);
+
+    drop(lk);
+
+    cpu_time_ns + delta
 }
 
 // Exit from this thread.
