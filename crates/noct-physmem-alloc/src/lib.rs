@@ -6,10 +6,7 @@
 /// C000_0000: BIOS zone
 /// C010_0000: Kernel itself
 /// C010_0000 + KERNEL_SIZE: Physical memory bitmap
-use core::{
-    ops::Range,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use core::ops::Range;
 
 use multiboot2::BootInformation;
 use noct_logger::qemu_log;
@@ -36,13 +33,13 @@ struct PageAllocatorState {
     bitmap_start: usize,
     pages_used: usize,
 
-    total_pages: AtomicUsize,
+    total_pages: usize,
 
     /// In machine word item count (`usize`).
-    bitmap_length: AtomicUsize,
+    bitmap_length: usize,
 
     // Stores a minimal possible bitmap index (`bitmap[n]`) of the next page
-    next_free_hint: AtomicUsize,
+    next_free_hint: usize,
 }
 
 impl PageAllocatorState {
@@ -51,26 +48,24 @@ impl PageAllocatorState {
             bitmap_start: 0,
             pages_used: 0,
 
-            total_pages: AtomicUsize::new(0),
+            total_pages: 0,
 
-            bitmap_length: AtomicUsize::new(0),
+            bitmap_length: 0,
 
-            next_free_hint: AtomicUsize::new(0),
+            next_free_hint: 0,
         }
     }
 
     fn bitmap(&self) -> &[usize] {
         let rawptr = self.bitmap_start as *mut usize;
-        let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
-        unsafe { core::slice::from_raw_parts(rawptr, bitmap_length) }
+        unsafe { core::slice::from_raw_parts(rawptr, self.bitmap_length) }
     }
 
-    fn bitmap_mut(&self) -> &mut [usize] {
+    fn bitmap_mut(&mut self) -> &mut [usize] {
         let rawptr = self.bitmap_start as *mut usize;
-        let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
-        unsafe { core::slice::from_raw_parts_mut(rawptr, bitmap_length) }
+        unsafe { core::slice::from_raw_parts_mut(rawptr, self.bitmap_length) }
     }
 
     pub fn get_bitmap_range(&self) -> Range<usize> {
@@ -120,12 +115,9 @@ impl PageAllocatorState {
 
     /// Finds first free page
     /// Returns an address in physical memory of free page
-    fn first_free_page(&self) -> Option<usize> {
+    fn first_free_page(&mut self) -> Option<usize> {
         let bitmap = self.bitmap();
-        let start_hint = self
-            .next_free_hint
-            .load(Ordering::Relaxed)
-            .min(bitmap.len());
+        let start_hint = self.next_free_hint.min(bitmap.len());
 
         for (n, word) in bitmap.iter().enumerate().skip(start_hint) {
             if *word == usize::MAX {
@@ -141,23 +133,20 @@ impl PageAllocatorState {
 
         // No free words left, avoid rescanning the whole bitmap.
         // Frees will lower the hint again.
-        self.next_free_hint.store(bitmap.len(), Ordering::Release);
+        self.next_free_hint = bitmap.len();
 
         None
     }
 
     /// Finds first cluster of free pages.
     /// Returns an address in physical memory of free cluster
-    fn first_free_cluster(&self, cluster_size: usize) -> Option<usize> {
+    fn first_free_cluster(&mut self, cluster_size: usize) -> Option<usize> {
         if cluster_size == 0 {
             return None;
         }
 
         let bitmap = self.bitmap();
-        let start_hint = self
-            .next_free_hint
-            .load(Ordering::Relaxed)
-            .min(bitmap.len());
+        let start_hint = self.next_free_hint.min(bitmap.len());
 
         let mut run_start = 0usize;
         let mut run_len = 0usize;
@@ -209,15 +198,14 @@ impl PageAllocatorState {
         None
     }
 
-    fn update_next_hint(&self, free_addr: usize) {
-        let hint_index = self.next_free_hint.load(Ordering::Acquire);
+    fn update_next_hint(&mut self, free_addr: usize) {
+        let hint_index = self.next_free_hint;
         let this_index = Self::addr_to_indices(free_addr).0;
 
-        self.next_free_hint
-            .store(hint_index.min(this_index), Ordering::Release);
+        self.next_free_hint = hint_index.min(this_index);
     }
 
-    fn advance_next_hint_from(&self, start: usize) {
+    fn advance_next_hint_from(&mut self, start: usize) {
         let bitmap = self.bitmap();
         let mut index = start.min(bitmap.len());
 
@@ -225,14 +213,14 @@ impl PageAllocatorState {
             index += 1;
         }
 
-        self.next_free_hint.store(index, Ordering::Release);
+        self.next_free_hint = index;
     }
 
     /// Allocate one page of physical memory.
     /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
     /// Returns None if no free pages available.
     pub fn allocate_one(&mut self) -> Option<usize> {
-        let start_hint = self.next_free_hint.load(Ordering::Relaxed);
+        let start_hint = self.next_free_hint;
         let first_free = self.first_free_page()?;
 
         self.mark_page(first_free, true);
@@ -249,7 +237,7 @@ impl PageAllocatorState {
             return None;
         }
 
-        let start_hint = self.next_free_hint.load(Ordering::Relaxed);
+        let start_hint = self.next_free_hint;
         let first_free = self.first_free_cluster(page_count)?;
 
         for i in 0..page_count {
@@ -283,11 +271,11 @@ impl PageAllocatorState {
     }
 
     pub fn total_page_count(&self) -> usize {
-        self.total_pages.load(Ordering::Relaxed)
+        self.total_pages
     }
 
     pub fn free_page_count(&self) -> usize {
-        self.total_page_count() - self.used_page_count()
+        self.total_page_count().saturating_sub(self.used_page_count())
     }
 
     pub fn init(&mut self, boot: &BootInformation) -> InitSummary {
@@ -306,21 +294,18 @@ impl PageAllocatorState {
         let bitmap_start_virt = kernel_area_end.next_multiple_of(PAGE_SIZE);
         self.bitmap_start = bitmap_start_virt;
 
-        qemu_log!("BITMAP START AT: {:x?}", bitmap_start_virt);
-
         // Calculate bitmap length in usize items;
         assert!(bitmap_size.is_multiple_of(WORD_SIZE));
 
-        self.bitmap_length
-            .store(bitmap_size / WORD_SIZE, Ordering::Relaxed);
+        self.bitmap_length = bitmap_size / WORD_SIZE;
 
-        self.total_pages.store(managed_pages, Ordering::Relaxed);
+        self.total_pages = managed_pages;
+
+        self.pages_used = managed_pages;
 
         // Start with all pages reserved.
         // Available regions from the memory map will be freed below.
         self.bitmap_mut().fill(usize::MAX);
-
-        self.pages_used = managed_pages;
 
         // Mark only fully available pages as free.
         if let Some(memory_map) = boot.memory_map_tag() {
