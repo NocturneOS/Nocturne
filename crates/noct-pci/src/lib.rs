@@ -1,13 +1,10 @@
 #![no_std]
-#![allow(static_mut_refs)]
 
 extern crate alloc;
 
-use core::cell::OnceCell;
-
 use alloc::vec::Vec;
 use noct_logger::qemu_log;
-use spin::{RwLock, RwLockReadGuard};
+use spin::{Once, RwLock, RwLockReadGuard};
 use x86::io::{inl, outl};
 
 use noct_time::systemclock::get_uptime_millis as timestamp;
@@ -20,7 +17,7 @@ static PCI_DATA_PORT: u16 = 0xCFC;
 pub mod bar;
 pub mod device;
 
-static mut PCI_DEVICES: OnceCell<RwLock<Vec<PCIDevice>>> = OnceCell::new();
+static PCI_DEVICES: Once<RwLock<Vec<PCIDevice>>> = Once::new();
 
 pub fn read32(bus: u8, slot: u8, function: u8, offset: u8) -> u32 {
     let addr: u32 = ((bus as u32) << 16)
@@ -96,11 +93,10 @@ pub fn pci_get_vendor(bus: u8, slot: u8, function: u8) -> u16 {
 }
 
 pub fn scan() {
-    unsafe {
-        let devices = PCI_DEVICES.get_or_init(|| RwLock::new(Vec::new()));
+    {
+        let devices = PCI_DEVICES.call_once(|| RwLock::new(Vec::new()));
 
-        let mut guard = devices.write();
-        guard.clear();
+        devices.write().clear();
     }
 
     let start_time = timestamp();
@@ -118,22 +114,20 @@ pub fn scan() {
 
                 hdrtype = (read16(bus, slot, 0, 0xE) & 0xff) as u8;
 
-                unsafe {
-                    let dev = PCIDevice {
-                        class: clid,
-                        subclass: sclid,
-                        bus,
-                        slot,
-                        function: 0,
-                        header_type: hdrtype,
-                        vendor,
-                        device,
-                    };
+                let dev = PCIDevice {
+                    class: clid,
+                    subclass: sclid,
+                    bus,
+                    slot,
+                    function: 0,
+                    header_type: hdrtype,
+                    vendor,
+                    device,
+                };
 
-                    // qemu_log!("{:?}", &dev);
+                // qemu_log!("{:?}", &dev);
 
-                    PCI_DEVICES.get_mut().unwrap().write().push(dev);
-                }
+                PCI_DEVICES.get().unwrap().write().push(dev);
             }
 
             if (hdrtype & 0x80) != 0 {
@@ -145,22 +139,20 @@ pub fn scan() {
                         let sclid = (read16(bus, slot, func, 0xA) & 0xff) as u8;
                         let device = read16(bus, slot, func, 0x2);
 
-                        unsafe {
-                            let dev = PCIDevice {
-                                class: clid,
-                                subclass: sclid,
-                                bus,
-                                slot,
-                                function: func,
-                                header_type: hdrtype,
-                                vendor,
-                                device,
-                            };
+                        let dev = PCIDevice {
+                            class: clid,
+                            subclass: sclid,
+                            bus,
+                            slot,
+                            function: func,
+                            header_type: hdrtype,
+                            vendor,
+                            device,
+                        };
 
-                            // qemu_log!("{:?}", &dev);
+                        // qemu_log!("{:?}", &dev);
 
-                            PCI_DEVICES.get_mut().unwrap().write().push(dev);
-                        }
+                        PCI_DEVICES.get().unwrap().write().push(dev);
                     }
                 }
             }
@@ -171,16 +163,14 @@ pub fn scan() {
 
     qemu_log!("PCI: scan end in {} ms", elapsed);
 
-    unsafe {
-        qemu_log!(
-            "PCI: Found {} devices",
-            PCI_DEVICES.get().unwrap().read().len()
-        );
-    }
+    qemu_log!(
+        "PCI: Found {} devices",
+        PCI_DEVICES.get().unwrap().read().len()
+    );
 }
 
 pub fn devices<'a>() -> RwLockReadGuard<'a, Vec<PCIDevice>> {
-    unsafe { PCI_DEVICES.get().unwrap().read() }
+    PCI_DEVICES.get().unwrap().read()
 }
 
 pub fn get_device(bus: u8, slot: u8, func: u8) -> Option<PCIDevice> {
