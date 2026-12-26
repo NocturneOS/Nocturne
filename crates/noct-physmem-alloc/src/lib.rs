@@ -121,24 +121,27 @@ impl PageAllocator {
     /// Returns an address in physical memory of free page
     fn first_free_page(&self) -> Option<usize> {
         without_interrupts(|| {
+            let bitmap = self.bitmap();
             let start_hint = self
                 .next_free_hint
                 .load(Ordering::Relaxed)
-                .saturating_sub(1);
+                .min(bitmap.len());
 
-            for (n, i) in self.bitmap().iter().enumerate().skip(start_hint) {
-                if *i == usize::MAX {
+            for (n, word) in bitmap.iter().enumerate().skip(start_hint) {
+                if *word == usize::MAX {
                     continue;
                 }
 
-                for nb in 0..WORD_SIZE_BITS {
-                    let element = i & (1 << nb);
+                // `trailing_zeros` show the next bit index that is 1.
+                // This is why `word` is inverted - it points to the first zero index in the word.
+                let bit = (!*word).trailing_zeros() as usize;
 
-                    if element == 0 {
-                        return Some(Self::indices_to_addr(n, nb));
-                    }
-                }
+                return Some(Self::indices_to_addr(n, bit));
             }
+
+            // No free words left, avoid rescanning the whole bitmap.
+            // Frees will lower the hint again.
+            self.next_free_hint.store(bitmap.len(), Ordering::Release);
 
             None
         })
@@ -165,6 +168,10 @@ impl PageAllocator {
         // - If counter reached the requested size, convert indices to address and return it.
         // - If we found a used page, reset the counter.
         'main_loop: for (n, i) in self.bitmap().iter().enumerate().skip(start_hint) {
+            if *i == usize::MAX {
+                continue;
+            }
+
             for nb in 0..WORD_SIZE_BITS {
                 let element = i & (1 << nb);
 
@@ -199,19 +206,34 @@ impl PageAllocator {
         let hint_index = self.next_free_hint.load(Ordering::Acquire);
         let this_index = Self::addr_to_indices(free_addr).0;
 
-        self.next_free_hint.store(hint_index.min(this_index), Ordering::Release);
+        self.next_free_hint
+            .store(hint_index.min(this_index), Ordering::Release);
+    }
+
+    fn advance_next_hint_from(&self, start: usize) {
+        let bitmap = self.bitmap();
+        let mut index = start.min(bitmap.len());
+
+        while index < bitmap.len() && bitmap[index] == usize::MAX {
+            index += 1;
+        }
+
+        self.next_free_hint.store(index, Ordering::Release);
     }
 
     /// Allocate one page of physical memory.
     /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
+    /// Returns None if no free pages available.
     pub fn allocate_one(&self) -> Option<usize> {
         without_interrupts(|| {
+            let start_hint = self.next_free_hint.load(Ordering::Relaxed);
             let first_free = self.first_free_page()?;
 
             // NOTE: Do not remove `without_interrupts` here, some changes
             // can happen between `self.first_free_page` and `self.mark_page`
 
             self.mark_page(first_free, true);
+            self.advance_next_hint_from(start_hint);
 
             Some(first_free)
         })
@@ -219,8 +241,14 @@ impl PageAllocator {
 
     /// Allocate one page of physical memory.
     /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
+    /// Returns None if no free pages available or requested size is 0.
     pub fn allocate_bulk(&self, page_count: usize) -> Option<usize> {
+        if page_count == 0 {
+            return None;
+        }
+
         without_interrupts(|| {
+            let start_hint = self.next_free_hint.load(Ordering::Relaxed);
             let first_free = self.first_free_cluster(page_count)?;
 
             for i in 0..page_count {
@@ -228,6 +256,8 @@ impl PageAllocator {
 
                 self.mark_page(addr, true);
             }
+
+            self.advance_next_hint_from(start_hint);
 
             Some(first_free)
         })
@@ -349,6 +379,8 @@ impl PageAllocator {
             bitmap_start_phys,
             bitmap_end_phys
         );
+
+        self.advance_next_hint_from(0);
     }
 }
 
