@@ -1,11 +1,11 @@
 #![no_std]
 
-//! Physical memory manager
-
-// Kernel memory layout:
-// C000_0000: BIOS zone
-// C010_0000: Kernel itself
-// C010_0000 + KERNEL_SIZE: Physical memory bitmap
+/// Physical memory manager
+/// 
+/// Kernel memory layout:
+/// C000_0000: BIOS zone
+/// C010_0000: Kernel itself
+/// C010_0000 + KERNEL_SIZE: Physical memory bitmap
 
 use core::{
     ops::Range,
