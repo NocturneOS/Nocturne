@@ -12,7 +12,7 @@ pub struct IrqSafeMutexGuard<'a, T> {
     // I was wondering that when I was fixing `carousel` project :)
     // The spinlock guard must drop before interrupts are restored.
  
-    guard: spin::MutexGuard<'a, T>,
+    guard: Option<spin::MutexGuard<'a, T>>,
     _irq: InterruptLocker,
 }
 
@@ -23,6 +23,7 @@ impl<T> IrqSafeMutex<T> {
         }
     }
 
+    #[must_use]
     pub fn lock(&self) -> IrqSafeMutexGuard<'_, T> {
         // Disable interrupts BEFORE attempting to spin.
 
@@ -30,9 +31,19 @@ impl<T> IrqSafeMutex<T> {
         let guard = self.inner.lock();
 
         IrqSafeMutexGuard {
-            guard,
+            guard: guard.into(),
             _irq: irq,
         }
+    }
+}
+
+impl<T> Drop for IrqSafeMutexGuard<'_, T> {
+    fn drop(&mut self) {
+        let guard = self.guard.take();
+
+        drop(guard);
+
+        // `_irq` drops here automatically.
     }
 }
 
@@ -40,12 +51,12 @@ impl<T> Deref for IrqSafeMutexGuard<'_, T> {
     type Target = T;
 
     fn deref(&self) -> &T {
-        &self.guard
+        self.guard.as_deref().expect("IrqSafeMutexGuard already dropped")
     }
 }
 
 impl<T> DerefMut for IrqSafeMutexGuard<'_, T> {
     fn deref_mut(&mut self) -> &mut T {
-        &mut self.guard
+        self.guard.as_deref_mut().expect("IrqSafeMutexGuard already dropped")
     }
 }
