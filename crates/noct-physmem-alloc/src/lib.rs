@@ -8,7 +8,7 @@
 /// C010_0000 + KERNEL_SIZE: Physical memory bitmap
 use core::{
     ops::Range,
-    sync::atomic::{AtomicPtr, AtomicUsize, Ordering},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use multiboot2::BootInformation;
@@ -33,8 +33,8 @@ impl PageAllocator {
 }
 
 struct PageAllocatorState {
-    bitmap_start: AtomicPtr<usize>,
-    pages_used: AtomicUsize,
+    bitmap_start: usize,
+    pages_used: usize,
 
     total_pages: AtomicUsize,
 
@@ -48,8 +48,8 @@ struct PageAllocatorState {
 impl PageAllocatorState {
     pub const fn new() -> Self {
         Self {
-            bitmap_start: AtomicPtr::new(core::ptr::null_mut()),
-            pages_used: AtomicUsize::new(0),
+            bitmap_start: 0,
+            pages_used: 0,
 
             total_pages: AtomicUsize::new(0),
 
@@ -60,14 +60,14 @@ impl PageAllocatorState {
     }
 
     fn bitmap(&self) -> &[usize] {
-        let rawptr = self.bitmap_start.load(Ordering::Relaxed);
+        let rawptr = self.bitmap_start as *mut usize;
         let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
         unsafe { core::slice::from_raw_parts(rawptr, bitmap_length) }
     }
 
     fn bitmap_mut(&self) -> &mut [usize] {
-        let rawptr = self.bitmap_start.load(Ordering::Relaxed);
+        let rawptr = self.bitmap_start as *mut usize;
         let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
         unsafe { core::slice::from_raw_parts_mut(rawptr, bitmap_length) }
@@ -97,7 +97,7 @@ impl PageAllocatorState {
     }
 
     /// Mark one page at `address` used or free.
-    fn mark_page(&self, address: usize, is_used: bool) {
+    fn mark_page(&mut self, address: usize, is_used: bool) {
         let (idx, bitidx) = Self::addr_to_indices(address);
 
         let data = &mut self.bitmap_mut()[idx];
@@ -107,13 +107,13 @@ impl PageAllocatorState {
             *data |= 1 << bitidx;
 
             if !was_used {
-                self.pages_used.fetch_add(1, Ordering::Release);
+                self.pages_used += 1;
             }
         } else {
             *data &= !(1 << bitidx);
 
             if was_used {
-                self.pages_used.fetch_sub(1, Ordering::Release);
+                self.pages_used -= 1;
             }
         }
     }
@@ -231,7 +231,7 @@ impl PageAllocatorState {
     /// Allocate one page of physical memory.
     /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
     /// Returns None if no free pages available.
-    pub fn allocate_one(&self) -> Option<usize> {
+    pub fn allocate_one(&mut self) -> Option<usize> {
         let start_hint = self.next_free_hint.load(Ordering::Relaxed);
         let first_free = self.first_free_page()?;
 
@@ -244,7 +244,7 @@ impl PageAllocatorState {
     /// Allocate one page of physical memory.
     /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
     /// Returns None if no free pages available or requested size is 0.
-    pub fn allocate_bulk(&self, page_count: usize) -> Option<usize> {
+    pub fn allocate_bulk(&mut self, page_count: usize) -> Option<usize> {
         if page_count == 0 {
             return None;
         }
@@ -264,13 +264,13 @@ impl PageAllocatorState {
     }
 
     #[inline]
-    pub fn free_one(&self, address: usize) {
+    pub fn free_one(&mut self, address: usize) {
         self.update_next_hint(address);
 
         self.mark_page(address, false);
     }
 
-    pub fn free_bulk(&self, address: usize, page_count: usize) {
+    pub fn free_bulk(&mut self, address: usize, page_count: usize) {
         self.update_next_hint(address);
 
         for i in 0..page_count {
@@ -279,7 +279,7 @@ impl PageAllocatorState {
     }
 
     pub fn used_page_count(&self) -> usize {
-        self.pages_used.load(Ordering::Relaxed)
+        self.pages_used
     }
 
     pub fn total_page_count(&self) -> usize {
@@ -290,7 +290,7 @@ impl PageAllocatorState {
         self.total_page_count() - self.used_page_count()
     }
 
-    pub fn init(&self, boot: &BootInformation) -> InitSummary {
+    pub fn init(&mut self, boot: &BootInformation) -> InitSummary {
         let (kernel_area_end, bitmap_size, managed_pages) = {
             let info = noct_sysinfo::info();
 
@@ -304,8 +304,7 @@ impl PageAllocatorState {
         let managed_memory_end = managed_pages * PAGE_SIZE;
 
         let bitmap_start_virt = kernel_area_end.next_multiple_of(PAGE_SIZE);
-        self.bitmap_start
-            .store(bitmap_start_virt as *mut usize, Ordering::Relaxed);
+        self.bitmap_start = bitmap_start_virt;
 
         qemu_log!("BITMAP START AT: {:x?}", bitmap_start_virt);
 
@@ -321,7 +320,7 @@ impl PageAllocatorState {
         // Available regions from the memory map will be freed below.
         self.bitmap_mut().fill(usize::MAX);
 
-        self.pages_used.store(managed_pages, Ordering::Relaxed);
+        self.pages_used = managed_pages;
 
         // Mark only fully available pages as free.
         if let Some(memory_map) = boot.memory_map_tag() {
@@ -354,8 +353,7 @@ impl PageAllocatorState {
         }
 
         // Reserve the bitmap itself.
-        let bitmap_start_phys =
-            self.bitmap_start.load(Ordering::Relaxed).addr() - noct_spec::KERNEL_BASE;
+        let bitmap_start_phys = self.bitmap_start - noct_spec::KERNEL_BASE;
         let bitmap_end_phys = (bitmap_start_phys + bitmap_size)
             .next_multiple_of(PAGE_SIZE)
             .min(managed_memory_end);
@@ -440,9 +438,21 @@ pub fn free_page_count() -> usize {
 pub fn init(boot: &BootInformation) {
     let summary = GLOBAL_PAGE_ALLOCATOR.lock().state.init(boot);
 
-    qemu_log!("Bitmap: {:#x?} - {:#x?}", summary.bitmap_start, summary.bitmap_end);
-    qemu_log!("Bitmap (phys): {:#x?} - {:#x?}", summary.bitmap_start_phys, summary.bitmap_end_phys);
-    qemu_log!("Bitmap size: {} (length: {})", summary.bitmap_size, summary.bitmap_len);
+    qemu_log!(
+        "Bitmap: {:#x?} - {:#x?}",
+        summary.bitmap_start,
+        summary.bitmap_end
+    );
+    qemu_log!(
+        "Bitmap (phys): {:#x?} - {:#x?}",
+        summary.bitmap_start_phys,
+        summary.bitmap_end_phys
+    );
+    qemu_log!(
+        "Bitmap size: {} (length: {})",
+        summary.bitmap_size,
+        summary.bitmap_len
+    );
     qemu_log!("Managed page count: {}", summary.managed_pages);
     qemu_log!("Kernel area: {:#x?}", summary.kernel_area_phys);
 }
