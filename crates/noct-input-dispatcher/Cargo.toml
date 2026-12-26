@@ -10,5 +10,4 @@ spin = "0.12.3"
 noct-input = { path = "../noct-input" }
 noct-descriptor = { path = "../noct-descriptor" }
 noct-sched = { path = "../noct-sched" }
-noct-tools = { path = "../noct-tools" }
 noct-logger = { path = "../noct-logger" }
