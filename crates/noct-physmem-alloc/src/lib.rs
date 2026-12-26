@@ -114,6 +114,10 @@ pub fn mark_page(address: usize, is_used: bool) {
 fn first_free_page() -> Option<usize> {
     without_interrupts(|| {
         for (n, i) in bitmap().iter().enumerate() {
+            if *i == usize::MAX {
+                continue;
+            }
+
             for nb in 0..WORD_SIZE_BITS {
                 let element = i & (1 << nb);
 
