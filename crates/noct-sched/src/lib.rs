@@ -128,6 +128,9 @@ impl Scheduler {
             time_quantum: 1.into(),
             last_error: 0.into(),
 
+            cpu_time_ns: 0.into(),
+            last_started_ns: 0.into(),
+
             // Those fields will be filled automatically on context change
             entry_point: 0,
             wait_reason: (thread::ThreadWaitReason::None).into(),
@@ -294,6 +297,8 @@ impl Scheduler {
             time_quantum: priority.to_ticks().into(),
             priority,
             wait_reason: (thread::ThreadWaitReason::None).into(),
+            cpu_time_ns: 0.into(),
+            last_started_ns: (noct_time::systemclock::get_uptime_nanos() as u64).into(),
         };
 
         let tcb = Arc::new(tcb);
@@ -917,6 +922,26 @@ pub fn get_process_handle(pid: usize) -> Option<Arc<ProcessHandle>> {
     result
 }
 
+pub fn get_thread(tid: usize) -> Option<Arc<Thread>> {
+    let il = InterruptLocker::lock();
+
+    // The scheduler lock is intentionally left held across a context switch
+    // and force-unlocked by the next scheduler entry. Accessors that may run
+    // on a freshly scheduled thread (such as the input dispatcher) must do
+    // the same before taking the lock.
+    unsafe { SCHEDULER.force_unlock() };
+
+    let result = this()
+        .thread_list
+        .iter()
+        .find(|x| x.id == tid)
+        .map(|x| Arc::clone(&x));
+
+    drop(il);
+
+    result
+}
+
 /// Removes a process from the process table without waiting for it.
 ///
 /// Used when a process could not be fully created (e.g. thread creation failed).
@@ -986,6 +1011,30 @@ pub fn waitpid(pid: usize) -> Result<u32, WaitError> {
 #[deprecated]
 pub fn set_error(value: usize) {
     this_thread().last_error.store(value, Ordering::Release)
+}
+
+pub fn thread_cpu_time(t: &Thread) -> u64 {
+    let this_id = this_thread_id();
+    let delta = if t.id == this_id {
+        noct_time::systemclock::get_uptime_nanos() as u64 - t.last_started_ns.load(Ordering::Relaxed)
+    } else {
+        0
+    };
+
+    t.cpu_time_ns.load(Ordering::Relaxed) + delta
+}
+
+pub fn process_cpu_time(process: &Process) -> u64 {
+    let this_t = this_thread();
+    let this_proc = &this_t.process;
+
+    let delta = if process.id == this_proc.id {
+        noct_time::systemclock::get_uptime_nanos() as u64 - this_t.last_started_ns.load(Ordering::Relaxed)
+    } else {
+        0
+    };
+
+    process.cpu_time_ns.load(Ordering::Relaxed) + delta
 }
 
 // Exit from this thread.

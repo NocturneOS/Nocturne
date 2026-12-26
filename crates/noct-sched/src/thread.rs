@@ -90,6 +90,9 @@ pub struct Thread {
 
     pub priority: ThreadPriority,
     pub time_quantum: AtomicUsize,
+
+    pub cpu_time_ns: AtomicU64,       // nanoseconds
+    pub last_started_ns: AtomicU64,   // nanoseconds
 }
 
 // Assert that offsets are valid for our assembly code.
