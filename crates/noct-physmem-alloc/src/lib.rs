@@ -1,15 +1,14 @@
 #![no_std]
 
 /// Physical memory manager
-/// 
+///
 /// Kernel memory layout:
 /// C000_0000: BIOS zone
 /// C010_0000: Kernel itself
 /// C010_0000 + KERNEL_SIZE: Physical memory bitmap
-
 use core::{
     ops::Range,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicPtr, AtomicUsize, Ordering},
 };
 
 use multiboot2::BootInformation;
@@ -17,297 +16,349 @@ use noct_logger::qemu_log;
 use noct_spec::{WORD_SIZE, WORD_SIZE_BITS};
 use noct_tools::{interrupt_locker::InterruptLocker, without_interrupts::without_interrupts};
 
-static mut BITMAP_START_VIRT: usize = 0x0;
+// FIXME: Temporal
+const PAGE_SIZE: usize = 0x1000;
 
-static PAGES_USED: AtomicUsize = AtomicUsize::new(0);
+// static mut BITMAP_START_VIRT: usize = 0x0;
 
-pub fn get_bitmap_range() -> Range<usize> {
-    let range = bitmap().as_ptr_range();
+// static PAGES_USED: AtomicUsize = AtomicUsize::new(0);
 
-    Range::from(range.start as usize..range.end as usize)
+static GLOBAL_PAGE_ALLOCATOR: PageAllocator = PageAllocator::new();
+
+struct PageAllocator {
+    bitmap_start: AtomicPtr<usize>,
+    pages_used: AtomicUsize,
 }
 
-// FIXME: TEMPORAL!
-mod arch {
-    pub fn get_page_size() -> usize {
-        0x1000
-    }
-}
-
-fn bitmap() -> &'static [usize] {
-    let rawptr = unsafe { BITMAP_START_VIRT } as *const usize;
-
-    // Size - in bytes; Length - in items.
-    let size = noct_sysinfo::info().physical_memory_bitmap_size.unwrap();
-
-    assert!(size.is_multiple_of(WORD_SIZE));
-
-    let length = size / WORD_SIZE;
-
-    unsafe { core::slice::from_raw_parts(rawptr, length) }
-}
-
-fn bitmap_mut() -> &'static mut [usize] {
-    let rawptr = unsafe { BITMAP_START_VIRT } as *mut usize;
-
-    // Size - in bytes; Length - in items.
-    let size = noct_sysinfo::info().physical_memory_bitmap_size.unwrap();
-
-    assert!(size.is_multiple_of(WORD_SIZE));
-
-    let length = size / WORD_SIZE;
-
-    unsafe { core::slice::from_raw_parts_mut(rawptr, length) }
-}
-
-#[inline]
-fn addr_to_indices(address: usize) -> (usize, usize) {
-    assert!(address.is_multiple_of(arch::get_page_size()));
-
-    let idx = address / (arch::get_page_size() * WORD_SIZE_BITS);
-    let bitidx = (address / arch::get_page_size()) % WORD_SIZE_BITS;
-
-    (idx, bitidx)
-}
-
-#[inline]
-fn indices_to_addr(index: usize, bit_index: usize) -> usize {
-    assert!(bit_index < WORD_SIZE_BITS);
-
-    ((index * WORD_SIZE_BITS) + bit_index) * arch::get_page_size()
-}
-
-fn is_used(address: usize) -> bool {
-    let (idx, bitidx) = addr_to_indices(address);
-
-    let result = without_interrupts(|| bitmap()[idx] & (1 << bitidx) != 0);
-
-    result
-}
-
-/// Mark one page at `address` used or free.
-pub fn mark_page(address: usize, is_used: bool) {
-    let (idx, bitidx) = addr_to_indices(address);
-
-    without_interrupts(|| {
-        let data = bitmap()[idx];
-        let was_used = (bitmap_mut()[idx] & (1 << bitidx)) != 0;
-
-        if is_used {
-            bitmap_mut()[idx] = data | (1 << bitidx);
-
-            if !was_used {
-                PAGES_USED.fetch_add(1, Ordering::Release);
-            }
-        } else {
-            bitmap_mut()[idx] = data & !(1 << bitidx);
-
-            if was_used {
-                PAGES_USED.fetch_sub(1, Ordering::Release);
-            }
+impl PageAllocator {
+    pub const fn new() -> Self {
+        Self {
+            bitmap_start: AtomicPtr::new(core::ptr::null_mut()),
+            pages_used: AtomicUsize::new(0),
         }
-    });
-}
+    }
 
-/// Finds first free page
-/// Returns an address in physical memory of free page
-fn first_free_page() -> Option<usize> {
-    without_interrupts(|| {
-        for (n, i) in bitmap().iter().enumerate() {
-            if *i == usize::MAX {
-                continue;
+    fn bitmap(&self) -> &'static [usize] {
+        let rawptr = self.bitmap_start.load(Ordering::Relaxed);
+
+        // Size - in bytes; Length - in items.
+        let size = noct_sysinfo::info().physical_memory_bitmap_size.unwrap();
+
+        assert!(size.is_multiple_of(WORD_SIZE));
+
+        let length = size / WORD_SIZE;
+
+        unsafe { core::slice::from_raw_parts(rawptr, length) }
+    }
+
+    fn bitmap_mut(&self) -> &'static mut [usize] {
+        let rawptr = self.bitmap_start.load(Ordering::Relaxed);
+
+        // Size - in bytes; Length - in items.
+        let size = noct_sysinfo::info().physical_memory_bitmap_size.unwrap();
+
+        assert!(size.is_multiple_of(WORD_SIZE));
+
+        let length = size / WORD_SIZE;
+
+        unsafe { core::slice::from_raw_parts_mut(rawptr, length) }
+    }
+
+    pub fn get_bitmap_range(&self) -> Range<usize> {
+        let range = self.bitmap().as_ptr_range();
+
+        Range::from(range.start as usize..range.end as usize)
+    }
+
+    #[inline]
+    fn addr_to_indices(address: usize) -> (usize, usize) {
+        assert!(address.is_multiple_of(PAGE_SIZE));
+
+        let idx = address / (PAGE_SIZE * WORD_SIZE_BITS);
+        let bitidx = (address / PAGE_SIZE) % WORD_SIZE_BITS;
+
+        (idx, bitidx)
+    }
+
+    #[inline]
+    fn indices_to_addr(index: usize, bit_index: usize) -> usize {
+        assert!(bit_index < WORD_SIZE_BITS);
+
+        ((index * WORD_SIZE_BITS) + bit_index) * PAGE_SIZE
+    }
+
+    fn is_used(&self, address: usize) -> bool {
+        let (idx, bitidx) = Self::addr_to_indices(address);
+
+        let result = without_interrupts(|| self.bitmap()[idx] & (1 << bitidx) != 0);
+
+        result
+    }
+
+    /// Mark one page at `address` used or free.
+    fn mark_page(&self, address: usize, is_used: bool) {
+        let (idx, bitidx) = Self::addr_to_indices(address);
+
+        without_interrupts(|| {
+            let data = self.bitmap()[idx];
+            let was_used = (self.bitmap_mut()[idx] & (1 << bitidx)) != 0;
+
+            if is_used {
+                self.bitmap_mut()[idx] = data | (1 << bitidx);
+
+                if !was_used {
+                    self.pages_used.fetch_add(1, Ordering::Release);
+                }
+            } else {
+                self.bitmap_mut()[idx] = data & !(1 << bitidx);
+
+                if was_used {
+                    self.pages_used.fetch_sub(1, Ordering::Release);
+                }
+            }
+        });
+    }
+
+    /// Finds first free page
+    /// Returns an address in physical memory of free page
+    fn first_free_page(&self) -> Option<usize> {
+        without_interrupts(|| {
+            for (n, i) in self.bitmap().iter().enumerate() {
+                if *i == usize::MAX {
+                    continue;
+                }
+
+                for nb in 0..WORD_SIZE_BITS {
+                    let element = i & (1 << nb);
+
+                    if element == 0 {
+                        return Some(Self::indices_to_addr(n, nb));
+                    }
+                }
             }
 
+            None
+        })
+    }
+
+    /// Finds first cluster of free pages.
+    /// Returns an address in physical memory of free cluster
+    fn first_free_cluster(&self, cluster_size: usize) -> Option<usize> {
+        let mut counter = 0usize;
+        let mut indices = (0usize, 0usize);
+        let mut okay = false;
+
+        let il = InterruptLocker::lock();
+
+        // Now it's getting complex.
+        // Introducing counter we ensure that we found a free cluster (counter == cluster_size)
+        // With every iteration:
+        // - If we found a free page we increment a counter and save starting page indices.
+        // - If counter reached the requested size, convert indices to address and return it.
+        // - If we found a used page, reset the counter.
+        'main_loop: for (n, i) in self.bitmap().iter().enumerate() {
             for nb in 0..WORD_SIZE_BITS {
                 let element = i & (1 << nb);
 
                 if element == 0 {
-                    return Some(indices_to_addr(n, nb));
+                    if counter == 0 {
+                        indices = (n, nb);
+                    }
+
+                    counter += 1;
+                } else {
+                    counter = 0;
+                }
+
+                // If we reached the end, break this loop.
+                if counter == cluster_size {
+                    okay = true;
+                    break 'main_loop;
                 }
             }
         }
 
-        None
-    })
-}
+        drop(il);
 
-/// Finds first cluster of free pages.
-/// Returns an address in physical memory of free cluster
-fn first_free_cluster(cluster_size: usize) -> Option<usize> {
-    let mut counter = 0usize;
-    let mut indices = (0usize, 0usize);
-    let mut okay = false;
-
-    let il = InterruptLocker::lock();
-
-    // Now it's getting complex.
-    // Introducing counter we ensure that we found a free cluster (counter == cluster_size)
-    // With every iteration:
-    // - If we found a free page we increment a counter and save starting page indices.
-    // - If counter reached the requested size, convert indices to address and return it.
-    // - If we found a used page, reset the counter.
-    'main_loop: for (n, i) in bitmap().iter().enumerate() {
-        for nb in 0..WORD_SIZE_BITS {
-            let element = i & (1 << nb);
-
-            if element == 0 {
-                if counter == 0 {
-                    indices = (n, nb);
-                }
-
-                counter += 1;
-            } else {
-                counter = 0;
-            }
-
-            // If we reached the end, break this loop.
-            if counter == cluster_size {
-                okay = true;
-                break 'main_loop;
-            }
+        if okay {
+            Some(Self::indices_to_addr(indices.0, indices.1))
+        } else {
+            None
         }
     }
 
-    drop(il);
+    /// Allocate one page of physical memory.
+    /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
+    pub fn allocate_one(&self) -> Option<usize> {
+        without_interrupts(|| {
+            let first_free = self.first_free_page()?;
 
-    if okay {
-        Some(indices_to_addr(indices.0, indices.1))
-    } else {
-        None
+            self.mark_page(first_free, true);
+
+            Some(first_free)
+        })
     }
-}
 
-/// Allocate one page of physical memory.
-/// Returns an address in physical memory, guaranteed to be pagesize-aligned.
-pub fn allocate_one() -> Option<usize> {
-    without_interrupts(|| {
-        let first_free = first_free_page()?;
+    /// Allocate one page of physical memory.
+    /// Returns an address in physical memory, guaranteed to be pagesize-aligned.
+    pub fn allocate_bulk(&self, page_count: usize) -> Option<usize> {
+        let il = InterruptLocker::lock();
 
-        mark_page(first_free, true);
+        let first_free = self.first_free_cluster(page_count)?;
+
+        for i in 0..page_count {
+            let addr = first_free + (i * PAGE_SIZE);
+
+            self.mark_page(addr, true);
+        }
+
+        drop(il);
 
         Some(first_free)
-    })
-}
-
-/// Allocate one page of physical memory.
-/// Returns an address in physical memory, guaranteed to be pagesize-aligned.
-pub fn allocate_bulk(page_count: usize) -> Option<usize> {
-    let il = InterruptLocker::lock();
-
-    let first_free = first_free_cluster(page_count)?;
-
-    for i in 0..page_count {
-        let addr = first_free + (i * arch::get_page_size());
-
-        mark_page(addr, true);
     }
 
-    drop(il);
+    #[inline]
+    pub fn free_one(&self, address: usize) {
+        self.mark_page(address, false);
+    }
 
-    Some(first_free)
-}
+    pub fn free_bulk(&self, address: usize, page_count: usize) {
+        without_interrupts(|| {
+            for i in 0..page_count {
+                self.mark_page(address + (i * PAGE_SIZE), false);
+            }
+        });
+    }
 
-#[inline]
-pub fn free_one(address: usize) {
-    mark_page(address, false);
-}
+    pub fn used_page_count(&self) -> usize {
+        self.pages_used.load(Ordering::Relaxed)
+    }
 
-pub fn free_bulk(address: usize, page_count: usize) {
-    without_interrupts(|| {
-        for i in 0..page_count {
-            mark_page(address + (i * arch::get_page_size()), false);
+    pub fn total_page_count(&self) -> usize {
+        noct_sysinfo::info().physical_memory_pages.unwrap()
+    }
+
+    pub fn init(
+        &self,
+        boot: &BootInformation,
+    ) {
+        let (kernel_area_end, bitmap_size, managed_pages) = {
+            let info = noct_sysinfo::info();
+
+            (
+                info.kernel_area_end,
+                info.physical_memory_bitmap_size.unwrap(),
+                info.physical_memory_pages.unwrap(),
+            )
+        };
+
+        let managed_memory_end = managed_pages * PAGE_SIZE;
+
+        let bitmap_start_virt = kernel_area_end.next_multiple_of(PAGE_SIZE);
+
+        self.bitmap_start.store(bitmap_start_virt as *mut usize, Ordering::Relaxed);
+
+        qemu_log!("BITMAP START AT: {:x?}", bitmap_start_virt);
+
+        // Start with all pages reserved.
+        // Available regions from the memory map will be freed below.
+        self.bitmap_mut().fill(usize::MAX);
+
+        self.pages_used.store(managed_pages, Ordering::Relaxed);
+
+        qemu_log!("Bitmap size: {} bytes", self.bitmap().len() * WORD_SIZE);
+        qemu_log!("Bitmap length: {}", self.bitmap().len());
+
+        let start = self.bitmap().as_ptr_range().start.addr();
+        let end = self.bitmap().as_ptr_range().end.addr();
+
+        qemu_log!("Bitmap: [{:#x?} - {:#x?}]", start, end);
+        qemu_log!("Managed pages: {}", managed_pages);
+
+        // Mark only fully available pages as free.
+        if let Some(memory_map) = boot.memory_map_tag() {
+            for area in memory_map
+                .memory_areas()
+                .iter()
+                .filter(|x| x.typ() == multiboot2::MemoryAreaType::Available)
+            {
+                let start = (area.start_address() as usize).next_multiple_of(PAGE_SIZE);
+                let end =
+                    ((area.end_address() as usize) & !(PAGE_SIZE - 1)).min(managed_memory_end);
+
+                if start >= end {
+                    continue;
+                }
+
+                for page in (start..end).step_by(PAGE_SIZE) {
+                    self.mark_page(page, false);
+                }
+            }
         }
-    });
+
+        // Reserve the kernel, modules, and boot information area.
+        let kernel_area_phys = (kernel_area_end - noct_spec::KERNEL_BASE)
+            .next_multiple_of(PAGE_SIZE)
+            .min(managed_memory_end);
+
+        for page in (0..kernel_area_phys).step_by(PAGE_SIZE) {
+            self.mark_page(page, true);
+        }
+
+        // Reserve the bitmap itself.
+        let bitmap_start_phys =
+            self.bitmap_start.load(Ordering::Relaxed).addr() - noct_spec::KERNEL_BASE;
+        let bitmap_end_phys = (bitmap_start_phys + bitmap_size)
+            .next_multiple_of(PAGE_SIZE)
+            .min(managed_memory_end);
+
+        if bitmap_start_phys < bitmap_end_phys {
+            for page in (bitmap_start_phys..bitmap_end_phys).step_by(PAGE_SIZE) {
+                self.mark_page(page, true);
+            }
+        }
+
+        qemu_log!(
+            "Reserved kernel area: 0 - {:#x?}; bitmap: {:#x?} - {:#x?}",
+            kernel_area_phys,
+            bitmap_start_phys,
+            bitmap_end_phys
+        );
+    }
 }
 
-pub fn used_page_count() -> usize {
-    PAGES_USED.load(Ordering::Relaxed)
+pub fn allocate_one() -> Option<usize> {
+    GLOBAL_PAGE_ALLOCATOR.allocate_one()
+}
+
+pub fn allocate_bulk(count: usize) -> Option<usize> {
+    GLOBAL_PAGE_ALLOCATOR.allocate_bulk(count)
+}
+
+pub fn free_one(addr: usize) {
+    GLOBAL_PAGE_ALLOCATOR.free_one(addr)
+}
+
+pub fn free_bulk(addr: usize, count: usize) {
+    GLOBAL_PAGE_ALLOCATOR.free_bulk(addr, count)
+}
+
+pub fn get_bitmap_range() -> Range<usize> {
+    GLOBAL_PAGE_ALLOCATOR.get_bitmap_range()
 }
 
 pub fn total_page_count() -> usize {
-    noct_sysinfo::info().physical_memory_pages.unwrap()
+    GLOBAL_PAGE_ALLOCATOR.total_page_count()
+}
+
+pub fn used_page_count() -> usize {
+    GLOBAL_PAGE_ALLOCATOR.used_page_count()
+}
+
+pub fn free_page_count() -> usize {
+    total_page_count().saturating_sub(used_page_count())
 }
 
 pub fn init(boot: &BootInformation) {
-    let page_size = arch::get_page_size();
-    let (kernel_area_end, bitmap_size, managed_pages) = {
-        let info = noct_sysinfo::info();
-
-        (
-            info.kernel_area_end,
-            info.physical_memory_bitmap_size.unwrap(),
-            info.physical_memory_pages.unwrap(),
-        )
-    };
-
-    let managed_memory_end = managed_pages * page_size;
-
-    unsafe {
-        BITMAP_START_VIRT = kernel_area_end.next_multiple_of(page_size);
-    }
-
-    qemu_log!("BITMAP START AT: {:x?}", unsafe { BITMAP_START_VIRT });
-
-    // Start with all pages reserved.
-    // Available regions from the memory map will be freed below.
-    bitmap_mut().fill(usize::MAX);
-    
-    PAGES_USED.store(managed_pages, Ordering::Relaxed);
-
-    qemu_log!("Bitmap size: {} bytes", bitmap().len() * WORD_SIZE);
-    qemu_log!("Bitmap length: {}", bitmap().len());
-
-    let start = bitmap().as_ptr_range().start.addr();
-    let end = bitmap().as_ptr_range().end.addr();
-
-    qemu_log!("Bitmap: [{:#x?} - {:#x?}]", start, end);
-    qemu_log!("Managed pages: {}", managed_pages);
-
-    // Mark only fully available pages as free.
-    if let Some(memory_map) = boot.memory_map_tag() {
-        for area in memory_map
-            .memory_areas()
-            .iter()
-            .filter(|x| x.typ() == multiboot2::MemoryAreaType::Available)
-        {
-            let start = (area.start_address() as usize).next_multiple_of(page_size);
-            let end = ((area.end_address() as usize) & !(page_size - 1)).min(managed_memory_end);
-
-            if start >= end {
-                continue;
-            }
-
-            for page in (start..end).step_by(page_size) {
-                mark_page(page, false);
-            }
-        }
-    }
-
-    // Reserve the kernel, modules, and boot information area.
-    let kernel_area_phys = (kernel_area_end - noct_spec::KERNEL_BASE)
-        .next_multiple_of(page_size)
-        .min(managed_memory_end);
-
-    for page in (0..kernel_area_phys).step_by(page_size) {
-        mark_page(page, true);
-    }
-
-    // Reserve the bitmap itself.
-    let bitmap_start_phys = unsafe { BITMAP_START_VIRT } - noct_spec::KERNEL_BASE;
-    let bitmap_end_phys = (bitmap_start_phys + bitmap_size)
-        .next_multiple_of(page_size)
-        .min(managed_memory_end);
-
-    if bitmap_start_phys < bitmap_end_phys {
-        for page in (bitmap_start_phys..bitmap_end_phys).step_by(page_size) {
-            mark_page(page, true);
-        }
-    }
-
-    qemu_log!(
-        "Reserved kernel area: 0 - {:#x?}; bitmap: {:#x?} - {:#x?}",
-        kernel_area_phys,
-        bitmap_start_phys,
-        bitmap_end_phys
-    );
+    GLOBAL_PAGE_ALLOCATOR.init(boot);
 }

@@ -120,7 +120,7 @@ pub fn getmetrics(
         if i == MetricFlags::MemoryUsage {
             let heap_lock = proc.heap.lock();
             let system_total = noct_physmem_alloc::total_page_count() as u32;
-            let system_free = system_total - noct_physmem_alloc::used_page_count() as u32;
+            let system_free = noct_physmem_alloc::free_page_count() as u32;
 
             metric = Box::new(MemoryUsageMetric {
                 heap_used: heap_lock.as_ref().unwrap().len() as _,
