@@ -150,56 +150,70 @@ impl PageAllocator {
     /// Finds first cluster of free pages.
     /// Returns an address in physical memory of free cluster
     fn first_free_cluster(&self, cluster_size: usize) -> Option<usize> {
-        let mut counter = 0usize;
-        let mut indices = (0usize, 0usize);
-        let mut okay = false;
+        if cluster_size == 0 {
+            return None;
+        }
 
         let il = InterruptLocker::lock();
 
+        let bitmap = self.bitmap();
         let start_hint = self
             .next_free_hint
             .load(Ordering::Relaxed)
-            .saturating_sub(1);
+            .min(bitmap.len());
 
-        // Now it's getting complex.
-        // Introducing counter we ensure that we found a free cluster (counter == cluster_size)
-        // With every iteration:
-        // - If we found a free page we increment a counter and save starting page indices.
-        // - If counter reached the requested size, convert indices to address and return it.
-        // - If we found a used page, reset the counter.
-        'main_loop: for (n, i) in self.bitmap().iter().enumerate().skip(start_hint) {
-            if *i == usize::MAX {
+        let mut run_start = 0usize;
+        let mut run_len = 0usize;
+
+        for (word_index, word) in bitmap.iter().enumerate().skip(start_hint) {
+            let free = !*word;
+
+            if free == 0 {
+                run_len = 0;
                 continue;
             }
 
-            for nb in 0..WORD_SIZE_BITS {
-                let element = i & (1 << nb);
+            let mut pos = 0usize;
 
-                if element == 0 {
-                    if counter == 0 {
-                        indices = (n, nb);
-                    }
+            while pos < WORD_SIZE_BITS {
+                let shifted = free >> pos;
 
-                    counter += 1;
+                if shifted == 0 {
+                    break;
+                }
+
+                let start_in_word = pos + shifted.trailing_zeros() as usize;
+                let run_in_word = (!(free >> start_in_word)).trailing_zeros() as usize;
+                let global_start = word_index * WORD_SIZE_BITS + start_in_word;
+
+                if start_in_word == 0 && run_len > 0 && run_start + run_len == global_start {
+                    run_len += run_in_word;
                 } else {
-                    counter = 0;
+                    run_start = global_start;
+                    run_len = run_in_word;
                 }
 
-                // If we reached the end, break this loop.
-                if counter == cluster_size {
-                    okay = true;
-                    break 'main_loop;
+                if run_len >= cluster_size {
+                    let (index, bit_index) =
+                        (run_start / WORD_SIZE_BITS, run_start % WORD_SIZE_BITS);
+
+                    drop(il);
+
+                    return Some(Self::indices_to_addr(index, bit_index));
                 }
+
+                pos = start_in_word + run_in_word;
+            }
+
+            // A run continues into the next word only if the top bit is free.
+            if (free >> (WORD_SIZE_BITS - 1)) & 1 == 0 {
+                run_len = 0;
             }
         }
 
         drop(il);
 
-        if okay {
-            Some(Self::indices_to_addr(indices.0, indices.1))
-        } else {
-            None
-        }
+        None
     }
 
     fn update_next_hint(&self, free_addr: usize) {
