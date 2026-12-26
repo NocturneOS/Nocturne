@@ -9,9 +9,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 pub static AUDIO_DEVICE_GLOBAL_ID: AtomicUsize = AtomicUsize::new(0);
-pub static mut AUDIO_DEVICES: Option<Vec<Box<dyn AudioDevice>>> = None;
+pub static AUDIO_DEVICES: spin::Once<spin::RwLock<Vec<Box<dyn AudioDevice>>>> = spin::Once::new();
 
-pub trait AudioDevice {
+pub trait AudioDevice: Send + Sync {
     fn open(&self);
     fn set_volume(&self, l: u8, r: u8);
     fn set_rate(&self, rate: u32);
@@ -25,31 +25,26 @@ pub fn generate_id() -> usize {
 }
 
 /// Register an audio output device and return its global ID.
-#[allow(static_mut_refs)]
 pub fn register_device(device: Box<dyn AudioDevice>) -> usize {
     let id = generate_id();
 
-    unsafe {
-        AUDIO_DEVICES
-            .as_mut()
-            .expect("Audio subsystem is not initialized!")
-            .push(device);
-    }
+    AUDIO_DEVICES
+        .get()
+        .expect("Audio subsystem is not initialized!")
+        .write()
+        .push(device);
 
     id
 }
 
 // Get device by its index
 #[inline]
-#[allow(static_mut_refs)]
-pub fn get_device(index: usize) -> Option<&'static dyn AudioDevice> {
-    let devs = unsafe { AUDIO_DEVICES.as_mut().expect("Not initialized!") };
+pub fn with_device<F: FnOnce(&dyn AudioDevice) -> R, R>(index: usize, f: F) -> Option<R> {
+    let devs = AUDIO_DEVICES.get().expect("Audio subsystem not initialized!").read();
 
-    devs.get(index).map(|v| &**v)
+    devs.get(index).map(|v| f(v.as_ref()))
 }
 
 pub fn init() {
-    unsafe {
-        AUDIO_DEVICES = Some(vec![]);
-    }
+    AUDIO_DEVICES.call_once(|| spin::RwLock::new(vec![]));
 }

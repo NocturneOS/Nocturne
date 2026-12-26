@@ -98,6 +98,9 @@ pub struct Ac97Card {
     busy: AtomicBool,
 }
 
+unsafe impl Sync for Ac97Card {}
+unsafe impl Send for Ac97Card {}
+
 impl Ac97Card {
     pub fn new() -> Result<Self, Ac97Error> {
         let device = noct_pci::find_device(VENDOR, DEVICE).ok_or(Ac97Error::DeviceNotFound)?;

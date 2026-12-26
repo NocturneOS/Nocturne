@@ -5,12 +5,13 @@
 #include <syscall.h>
 
 int main(int argc, char **argv) {
-  if (argc < 2) {
+  /*if (argc < 2) {
     fprintf(stderr, "No file specified!\n");
     exit(1);
-  }
+  }*/
 
-  char *filename = argv[1];
+  // char *filename = argv[1];
+  char *filename = "ata0:/test_audio.wav";
 
   FILE *fp = fopen(filename, "rb");
 
