@@ -25,6 +25,8 @@ struct PageAllocator {
     bitmap_start: AtomicPtr<usize>,
     pages_used: AtomicUsize,
 
+    total_pages: AtomicUsize,
+
     /// In machine word item count (`usize`).
     bitmap_length: AtomicUsize,
 
@@ -37,6 +39,8 @@ impl PageAllocator {
         Self {
             bitmap_start: AtomicPtr::new(core::ptr::null_mut()),
             pages_used: AtomicUsize::new(0),
+
+            total_pages: AtomicUsize::new(0),
 
             bitmap_length: AtomicUsize::new(0),
 
@@ -297,7 +301,7 @@ impl PageAllocator {
     }
 
     pub fn total_page_count(&self) -> usize {
-        noct_sysinfo::info().physical_memory_pages.unwrap()
+        self.total_pages.load(Ordering::Relaxed)
     }
 
     pub fn init(&self, boot: &BootInformation) {
@@ -324,6 +328,8 @@ impl PageAllocator {
 
         self.bitmap_length
             .store(bitmap_size / WORD_SIZE, Ordering::Relaxed);
+
+        self.total_pages.store(noct_sysinfo::info().physical_memory_pages.unwrap(), Ordering::Relaxed);
 
         // Start with all pages reserved.
         // Available regions from the memory map will be freed below.
