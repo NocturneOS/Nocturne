@@ -28,6 +28,9 @@ static GLOBAL_PAGE_ALLOCATOR: PageAllocator = PageAllocator::new();
 struct PageAllocator {
     bitmap_start: AtomicPtr<usize>,
     pages_used: AtomicUsize,
+
+    /// In machine word item count (`usize`).
+    bitmap_length: AtomicUsize,
 }
 
 impl PageAllocator {
@@ -35,33 +38,23 @@ impl PageAllocator {
         Self {
             bitmap_start: AtomicPtr::new(core::ptr::null_mut()),
             pages_used: AtomicUsize::new(0),
+
+            bitmap_length: AtomicUsize::new(0)
         }
     }
 
     fn bitmap(&self) -> &'static [usize] {
         let rawptr = self.bitmap_start.load(Ordering::Relaxed);
+        let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
-        // Size - in bytes; Length - in items.
-        let size = noct_sysinfo::info().physical_memory_bitmap_size.unwrap();
-
-        assert!(size.is_multiple_of(WORD_SIZE));
-
-        let length = size / WORD_SIZE;
-
-        unsafe { core::slice::from_raw_parts(rawptr, length) }
+        unsafe { core::slice::from_raw_parts(rawptr, bitmap_length) }
     }
 
     fn bitmap_mut(&self) -> &'static mut [usize] {
         let rawptr = self.bitmap_start.load(Ordering::Relaxed);
+        let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
-        // Size - in bytes; Length - in items.
-        let size = noct_sysinfo::info().physical_memory_bitmap_size.unwrap();
-
-        assert!(size.is_multiple_of(WORD_SIZE));
-
-        let length = size / WORD_SIZE;
-
-        unsafe { core::slice::from_raw_parts_mut(rawptr, length) }
+        unsafe { core::slice::from_raw_parts_mut(rawptr, bitmap_length) }
     }
 
     pub fn get_bitmap_range(&self) -> Range<usize> {
@@ -87,13 +80,13 @@ impl PageAllocator {
         ((index * WORD_SIZE_BITS) + bit_index) * PAGE_SIZE
     }
 
-    fn is_used(&self, address: usize) -> bool {
-        let (idx, bitidx) = Self::addr_to_indices(address);
+    // fn is_used(&self, address: usize) -> bool {
+    //     let (idx, bitidx) = Self::addr_to_indices(address);
 
-        let result = without_interrupts(|| self.bitmap()[idx] & (1 << bitidx) != 0);
+    //     let result = without_interrupts(|| self.bitmap()[idx] & (1 << bitidx) != 0);
 
-        result
-    }
+    //     result
+    // }
 
     /// Mark one page at `address` used or free.
     fn mark_page(&self, address: usize, is_used: bool) {
@@ -255,10 +248,14 @@ impl PageAllocator {
         let managed_memory_end = managed_pages * PAGE_SIZE;
 
         let bitmap_start_virt = kernel_area_end.next_multiple_of(PAGE_SIZE);
-
         self.bitmap_start.store(bitmap_start_virt as *mut usize, Ordering::Relaxed);
 
         qemu_log!("BITMAP START AT: {:x?}", bitmap_start_virt);
+
+        // Calculate bitmap length in usize items;
+        assert!(bitmap_size.is_multiple_of(WORD_SIZE));
+
+        self.bitmap_length.store(bitmap_size / WORD_SIZE, Ordering::Relaxed);
 
         // Start with all pages reserved.
         // Available regions from the memory map will be freed below.
