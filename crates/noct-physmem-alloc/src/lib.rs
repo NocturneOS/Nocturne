@@ -99,7 +99,7 @@ impl PageAllocator {
 
         without_interrupts(|| {
             let data = self.bitmap()[idx];
-            let was_used = (self.bitmap_mut()[idx] & (1 << bitidx)) != 0;
+            let was_used = (self.bitmap()[idx] & (1 << bitidx)) != 0;
 
             if is_used {
                 self.bitmap_mut()[idx] = data | (1 << bitidx);
