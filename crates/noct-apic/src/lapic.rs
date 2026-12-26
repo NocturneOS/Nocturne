@@ -3,7 +3,7 @@ use noct_mem::paging::PageFlags;
 pub struct Lapic {
     base: usize,
 
-    mem_handle: noct_mem::paging::MappingContext,
+    _mem_handle: noct_mem::paging::MappingContext,
 }
 
 impl Lapic {
@@ -22,7 +22,7 @@ impl Lapic {
 
         Lapic {
             base: lapic_base as _,
-            mem_handle: hdl,
+            _mem_handle: hdl,
         }
     }
 
