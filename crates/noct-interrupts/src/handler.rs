@@ -15,8 +15,8 @@ static INTERRUPT_VECTORS: [AtomicPtr<()>; 256] =
 /// # Safety
 /// Must only be called from the assembly interrupt stub.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn isr_handler(mut regs: CPURegisters) {
-    interrupt_handler(&mut regs);
+pub unsafe extern "C" fn isr_handler(regs: &mut CPURegisters) {
+    interrupt_handler(regs);
 }
 
 /// Entry point for hardware IRQs.

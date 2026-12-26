@@ -5,9 +5,24 @@ idt_flush:
     lidt    (%rdi)
     ret
 
+.include "fpu.inc"
+
 .extern     isr_handler
 .extern     irq_handler
 
+/* Call a C ABI handler with &CPURegisters while preserving the interrupted
+ * FPU/SSE state.
+ *
+ * %r15 is free to use as a frame pointer because PUSHA64 has already saved it */
+.macro CALL_HANDLER handler
+    SAVE_FPU_STATE %rsp, %r15
+    mov %r15, %rdi
+    cld
+    call \handler
+    RESTORE_FPU_STATE %rsp, %r15
+.endm
+
+/* Defines an ISR that doesn't push error code, we do it instead */
 .macro ISR_NOERRCODE isr_num
     .global	isr\isr_num
 isr\isr_num:
@@ -17,6 +32,7 @@ isr\isr_num:
     jmp	isr_common_stub_noerr
 .endm
 
+/* Defines an ISR that pushes error code */
 .macro ISR_ERRCODE isr_num
     .global	isr\isr_num
 isr\isr_num:
@@ -25,10 +41,12 @@ isr\isr_num:
     jmp	isr_common_stub_err
 .endm
 
+/* Defines an IRQ that pushes error code 
+ * IRQ doesn't care about error code, but arguments require it, so push zero.
+ */
 .macro IRQ irq_num, isr_num
     .global irq\irq_num
 irq\irq_num:
-    # cli
     push	$0
     push	$\isr_num
     jmp	irq_common_stub
@@ -136,9 +154,6 @@ isr80:
     mov %ds, %rbp
     push %rbp
 
-    mov %rsp, %rax
-    add $192, %rax
-
     mov $0x10, %rbp
     mov %rbp, %ds
 
@@ -146,9 +161,7 @@ isr80:
 
     # clac
 
-    # RAX = first argument
-    cld
-    call  isr_handler
+    CALL_HANDLER isr_handler
 
     # stac
 
@@ -166,15 +179,12 @@ isr_common_stub_err:
     mov %ds, %rbp
     push %rbp
 
-    mov %rsp, %rax
-    add $192, %rax
-
     mov $0x10, %rbp
     mov %rbp, %ds
 
     # clac
 
-    call isr_handler
+    CALL_HANDLER isr_handler
 
     # stac
 
@@ -192,16 +202,12 @@ isr_common_stub_noerr:
     mov %ds, %rbp
     push %rbp
 
-    mov %rsp, %rax
-    add $192, %rax
-
     mov $0x10, %rbp
     mov %rbp, %ds
 
     # clac
 
-    cld
-    call isr_handler
+    CALL_HANDLER isr_handler
 
     # stac
 
@@ -227,12 +233,7 @@ irq_common_stub:
     mov $0x10, %rdx
     mov %rdx, %ds
 
-    # RDI = &mut CPURegisters
-    mov %rsp, %rdi
-
-    # SysV thing?
-    cld
-    call irq_handler
+    CALL_HANDLER irq_handler
 
     # Restore DS
     pop %rdx

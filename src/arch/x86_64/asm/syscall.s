@@ -1,5 +1,7 @@
 .code64
 
+.include "fpu.inc"
+
 .extern syscall_handler
 
 .section .bss
@@ -49,11 +51,14 @@ __syscall_handler64:
     push %r15
     push $0      # Original DS, not restored
 
+    SAVE_FPU_STATE %rsp, %r15
+    mov %r15, %rdi
     xor %rbp, %rbp
-    mov %rsp, %rdi
 
     cld
     call syscall_handler
+
+    RESTORE_FPU_STATE %rsp, %r15
 
     add $8, %rsp   # Skip DS
 

@@ -1,5 +1,20 @@
+.include "fpu.inc"
+
 .extern     isr_handler
 .extern     irq_handler
+
+/* Call a C handler with &CPURegisters while preserving the interrupted
+ * FPU/SSE state.
+ *
+ * %ebp is free to use as a frame pointer because pusha has already saved it */
+.macro CALL_HANDLER handler
+    SAVE_FPU_STATE %esp, %ebp
+    push %ebp
+    cld
+    call \handler
+    add $4, %esp
+    RESTORE_FPU_STATE %esp, %ebp
+.endm
 
 /* Макрос для обработчика без возврата кода ошибки */
 .macro ISR_NOERRCODE isr_num
@@ -106,10 +121,9 @@ isr80:
     mov   %ax, %fs
     mov   %ax, %gs
 
-    cld
     # Why isr_handler? Because irq_handler sends EOI to (A)PIC, but isr_handler not.
     # We are in syscall that user causes with `int` instruction which doesn't need any PIC.
-    call  isr_handler
+    CALL_HANDLER isr_handler
     
     pop   %ebx
     mov %bx, %ds
@@ -134,8 +148,7 @@ isr_common_stub_err:
     mov   %ax, %fs
     mov   %ax, %gs
     
-    cld
-    call  isr_handler
+    CALL_HANDLER isr_handler
     
     pop   %eax
     mov %ax, %ds
@@ -162,8 +175,7 @@ isr_common_stub_noerr:
     mov   %ax, %fs
     mov   %ax, %gs
     
-    cld
-    call  isr_handler
+    CALL_HANDLER isr_handler
     
     pop   %eax
     mov %ax, %ds
@@ -191,13 +203,7 @@ irq_common_stub:
     mov   %ax, %fs
     mov   %ax, %gs
 
-    mov %esp, %eax
-    push %eax
-    
-    cld
-    call  irq_handler
-
-    add $4, %esp
+    CALL_HANDLER irq_handler
 
     pop   %ebx
     mov %bx, %ds
