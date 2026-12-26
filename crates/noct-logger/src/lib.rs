@@ -37,7 +37,7 @@ impl fmt::Write for SerialWriter {
 #[macro_export]
 macro_rules! qemu_print {
     ($($arg:tt)*) => {
-        $crate::__qemu_print(format_args!($($arg)*))
+        $crate::__qemu_print(format_args!($($arg)*));
     };
 }
 

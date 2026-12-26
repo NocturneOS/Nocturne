@@ -28,7 +28,7 @@ pub struct Process {
     
     pub thread_count: AtomicUsize,
     // Process name - usually a full program path
-    pub name: AtomicPtr<c_char>,
+    pub name: Mutex<String>,
     // Current working directory
     pub cwd: Mutex<String>,
 
@@ -129,7 +129,7 @@ fn next_pid() -> usize {
 
 impl Process {
     pub fn new(name: &str, cwd: &str) -> Self {
-        let name_ptr = CString::new(name).unwrap().into_raw();
+        // let name_ptr = CString::new(name).unwrap().into_raw();
 
         let address_space = AddressSpace::<GlobalPagingArchitecture>::new();
 
@@ -141,7 +141,7 @@ impl Process {
             id: pid,
             address_space: address_space.into(),
             thread_count: 0.into(),
-            name: name_ptr.into(),
+            name: name.to_string().into(),
             cwd: Mutex::new(cwd.into()),
             program_image: Some(ProgramImage::new().into()),
             handle: Some(ProcessHandle::new(pid).into()),
@@ -153,7 +153,7 @@ impl Process {
 
     /// This method is used only for kernel process initialization.
     pub fn with_predefined_page_roots(pageaddr_phys: usize, name: &str, cwd: &str) -> Self {
-        let name_ptr = CString::new(name).unwrap().into_raw();
+        // let name_ptr = CString::new(name).unwrap().into_raw();
 
         let descriptors = noct_descriptor::Descriptors::new();
 
@@ -161,7 +161,7 @@ impl Process {
             id: next_pid(),
             address_space: AddressSpace::predefined(pageaddr_phys).into(),
             thread_count: 0.into(),
-            name: name_ptr.into(),
+            name: name.to_string().into(),
             cwd: Mutex::new(cwd.into()),
             program_image: None,
             handle: None,
@@ -221,9 +221,9 @@ impl Process {
 impl Drop for Process {
     fn drop(&mut self) {
         unsafe {
-            drop(CString::from_raw(
-                self.name.load(core::sync::atomic::Ordering::Relaxed),
-            ));
+            // drop(CString::from_raw(
+            //     self.name.load(core::sync::atomic::Ordering::Relaxed),
+            // ));
 
             qemu_log!("PROCESS #{} DEALLOCATED!", self.id);
         }

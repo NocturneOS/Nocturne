@@ -115,7 +115,7 @@ impl Scheduler {
 
             process: Arc::clone(&kernel_process),
             flags: ThreadFlags::empty(),
-            state: (thread::ThreadState::Running as usize).into(),
+            state: (thread::ThreadState::Running as u8).into(),
             // SAFETY: Kernel thread's stack will be overwritten on first context switch (on context save phase).
             stack: ThreadStack::from_existing(
                 core::ptr::null_mut(),
@@ -289,7 +289,7 @@ impl Scheduler {
             id,
             process: Arc::clone(&process),
             flags,
-            state: (thread::ThreadState::Ready as usize).into(),
+            state: (thread::ThreadState::Ready as u8).into(),
             stack,
             entry_point: entry as *const () as usize,
             arch_specific_region: archspec,
@@ -363,7 +363,7 @@ impl Scheduler {
             .as_ref()
             .unwrap()
             .state
-            .store(ThreadState::Sleeping as usize, Ordering::Release);
+            .store(ThreadState::Sleeping as u8, Ordering::Release);
 
         // Remove this thread from working queue.
         self.working_queue
@@ -383,7 +383,7 @@ impl Scheduler {
 
         thread
             .state
-            .store(ThreadState::Waiting as usize, Ordering::Release);
+            .store(ThreadState::Waiting as u8, Ordering::Release);
 
         *thread.wait_reason.lock() = reason;
 
@@ -404,7 +404,7 @@ impl Scheduler {
         // Set Ready state
         thread
             .state
-            .store(ThreadState::Ready as usize, Ordering::Release);
+            .store(ThreadState::Ready as u8, Ordering::Release);
 
         // Remove this thread from waiting queue.
         self.waiting_queue.retain(|x| x.id != thread.id);
@@ -528,7 +528,7 @@ impl Scheduler {
 
             if noct_time::systemclock::get_uptime_ticks() > *wakeup_time {
                 task.state
-                    .store(ThreadState::Ready as usize, Ordering::Release);
+                    .store(ThreadState::Ready as u8, Ordering::Release);
 
                 self.working_queue.push_front(Arc::clone(task));
 
@@ -640,6 +640,18 @@ impl Scheduler {
                 self.current_thread = Some(Arc::clone(&next));
             }
 
+            // Timekeeping
+            {
+                let now = noct_time::systemclock::get_uptime_nanos() as u64;
+                let delta = now.saturating_sub(this.last_started_ns.load(Ordering::Relaxed));
+
+                this.cpu_time_ns.fetch_add(delta, Ordering::Relaxed);
+                this.process.cpu_time_ns.fetch_add(delta, Ordering::Relaxed);
+
+                next.last_started_ns.store(now, Ordering::Relaxed);
+            }
+
+            // Prepare to context switch and actually switch.
             unsafe {
                 let tp_ptr = this_proc as *const Process;
                 let tt_ptr = this_ref as *const Thread;

@@ -78,6 +78,8 @@ const SYSCALL_HANDLERS: &[SyscallHandler] = &[
 
     proc::getpid,           // 34
 
+    thread::threadinfo,     // 35
+
     // futex_make
     // futex_wait
     // futex_wake

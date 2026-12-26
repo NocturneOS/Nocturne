@@ -37,8 +37,8 @@ int main() {
     if (hdr->id == 0) {
       struct memory_metric {
         uint64_t heap_used;
-        uint32_t system_total;
-        uint32_t system_free;
+        uint32_t system_total; // in pages
+        uint32_t system_free;  // in pages
       };
 
       struct memory_metric *mem =
@@ -52,6 +52,9 @@ int main() {
       struct processinfo_metric {
         uint64_t pid;
         uint64_t thread_count;
+        uint64_t cpu_time_ns;
+        uint16_t name_length;
+        char name[0];
       };
 
       struct processinfo_metric *proc =
@@ -60,6 +63,8 @@ int main() {
       printf("Process info\n");
       printf("\tPID: %" PRIu64 "\n", proc->pid);
       printf("\tThread count: %" PRIu64 "\n", proc->thread_count);
+      printf("\tNanoseconds time: %" PRIu64 "\n", proc->cpu_time_ns);
+      printf("\tName: %.*s\n", proc->name_length, proc->name);
     }
 
     cursor += sizeof(struct metric_header) + hdr->size;

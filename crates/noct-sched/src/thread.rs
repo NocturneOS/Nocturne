@@ -13,7 +13,7 @@ bitflags! {
     }
 }
 
-#[repr(usize)]
+#[repr(u8)]
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum ThreadState {
     Ready,
@@ -24,8 +24,8 @@ pub enum ThreadState {
     Dead,
 }
 
-impl From<usize> for ThreadState {
-    fn from(value: usize) -> Self {
+impl From<u8> for ThreadState {
+    fn from(value: u8) -> Self {
         match value {
             0 => ThreadState::Ready,
             1 => ThreadState::Running,
@@ -41,7 +41,7 @@ impl From<usize> for ThreadState {
     }
 }
 
-#[repr(C)]
+#[repr(u8)]
 #[derive(Copy, Clone, Default)]
 pub enum ThreadPriority {
     High,
@@ -75,15 +75,15 @@ pub struct Thread {
 
     pub process: super::SharedProcess,
     pub flags: ThreadFlags,
-    pub state: AtomicUsize,
-
+    
     pub stack: ThreadStack,
-
+    
     pub entry_point: usize,
-
+    
     pub arch_specific_region: ArchitectureSpecificRegion,
-
+    
     // SAFE ZONE: Add or remove fields here, it won't change the scheduler behaviour.
+    pub state: AtomicU8,
     pub last_error: AtomicUsize,
 
     pub wait_reason: spin::Mutex<ThreadWaitReason>,
@@ -101,14 +101,13 @@ const _: &[()] = &[
     assert!(core::mem::offset_of!(Thread, id) == 0),
     assert!(core::mem::offset_of!(Thread, process) == 4),
     assert!(core::mem::offset_of!(Thread, flags) == 8),
-    assert!(core::mem::offset_of!(Thread, state) == 12),
-    assert!(core::mem::offset_of!(Thread, stack) == 16),
-    assert!(core::mem::offset_of!(Thread, stack.stack_pointer) == 16),
-    assert!(core::mem::offset_of!(Thread, stack.stack_addr) == 20),
-    assert!(core::mem::offset_of!(Thread, stack.stack_size) == 24),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x2C),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x2C),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == 0x30),
+    assert!(core::mem::offset_of!(Thread, stack) == 12),
+    assert!(core::mem::offset_of!(Thread, stack.stack_pointer) == 12),
+    assert!(core::mem::offset_of!(Thread, stack.stack_addr) == 16),
+    assert!(core::mem::offset_of!(Thread, stack.stack_size) == 20),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x28),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x28),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == 0x2C),
 ];
 
 #[cfg(target_arch = "x86_64")]
@@ -116,14 +115,13 @@ const _: &[()] = &[
     assert!(core::mem::offset_of!(Thread, id) == 0),
     assert!(core::mem::offset_of!(Thread, process) == 0x8),
     assert!(core::mem::offset_of!(Thread, flags) == 0x10),
-    assert!(core::mem::offset_of!(Thread, state) == 0x18),
-    assert!(core::mem::offset_of!(Thread, stack) == 0x20),
-    assert!(core::mem::offset_of!(Thread, stack.stack_pointer) == 0x20),
-    assert!(core::mem::offset_of!(Thread, stack.stack_addr) == 0x28),
-    assert!(core::mem::offset_of!(Thread, stack.stack_size) == 0x30),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x58),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x58),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == (0x58 + 8)),
+    assert!(core::mem::offset_of!(Thread, stack) == 0x18),
+    assert!(core::mem::offset_of!(Thread, stack.stack_pointer) == 0x18),
+    assert!(core::mem::offset_of!(Thread, stack.stack_addr) == 0x20),
+    assert!(core::mem::offset_of!(Thread, stack.stack_size) == 0x28),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x50),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x50),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == 0x58),
     ];
 
 // impl Drop for Thread {

@@ -12,6 +12,7 @@ use noct_fsman::{
         file::{FileHandle, FileOpenMode},
     },
 };
+use noct_logger::qemu_log;
 use noct_time::repr::DateTime;
 use spin::Mutex;
 
@@ -33,7 +34,11 @@ impl noct_fsman::Filesystem for TarFilesystem {
     ) -> Option<alloc::boxed::Box<dyn noct_fsman::FilesystemInstance>> {
         let device = disk_device::DiskDevice::new(disk_id);
 
-        let fl = tarfs::TarFS::from_device(device)?;
+        let fl = tarfs::TarFS::from_device(device)
+            .inspect_err(|e| {
+                qemu_log!("TarFS error: {e:?}");
+            })
+            .ok()?;
 
         Some(Box::new(TarFSInstance {
             tar: fl.into(),

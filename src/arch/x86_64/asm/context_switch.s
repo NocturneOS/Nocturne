@@ -1,4 +1,7 @@
-.set ASP_BASE, 0x58
+.set THREAD_PROCESS, 0x08
+.set THREAD_STACK, 0x18
+
+.set ASP_BASE, 0x50
 .set ASP_BASE_FXSAVE, (ASP_BASE)
 .set ASP_BASE_TSS_KSTACK, (ASP_BASE + 8)
 
@@ -29,14 +32,14 @@ __context_switch:
     # RCX = NEXT THREAD
 
     # Save stack pointer (0x20 = Thread::ThreadStack::stack_pointer)
-    mov %rsp, 0x20(%rsi)
+    mov %rsp, THREAD_STACK(%rsi)
 
     # Save SIMD context (0x20 = Thread::arch_specific_region)
     mov ASP_BASE_FXSAVE(%rsi), %rax
     fxsave (%rax)
 
     # Load next stack
-    mov 0x20(%rcx), %rsp
+    mov THREAD_STACK(%rcx), %rsp
 
     # Restore SIMD context
     mov ASP_BASE_FXSAVE(%rcx), %rax
@@ -52,8 +55,8 @@ __context_switch:
     mov %rax, 4(%rbx)
 
     # Get current process' root page directory (RPD)
-    mov 0x8(%rdi), %rax   # RPD of current process
-    mov 0x8(%rdx), %rbx   # RPD of next process
+    mov THREAD_PROCESS(%rdi), %rax   # RPD of current process
+    mov THREAD_PROCESS(%rdx), %rbx   # RPD of next process
 
     cmp %rax, %rbx
     je .done

@@ -1,6 +1,6 @@
 use core::{io::Write, sync::atomic::Ordering};
 
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 use bitflags::bitflags;
 use noct_io::error::Error;
 use noct_logger::qemu_log;
@@ -11,6 +11,7 @@ bitflags! {
     pub struct MetricFlags: u32 {
         const MemoryUsage = 1 << 0;
         const ProcessInfo = 1 << 1;
+        const ThreadInfo = 1 << 2;
     }
 
     /// Extended metric flags that didn't get into the [`MetricFlags`].
@@ -28,7 +29,6 @@ trait Serializable: core::fmt::Debug {
     fn raw_len(&self) -> u16;
 }
 
-#[repr(C)]
 #[derive(Debug)]
 struct MemoryUsageMetric {
     heap_used: u64,    // in bytes
@@ -39,9 +39,9 @@ struct MemoryUsageMetric {
 
 impl Serializable for MemoryUsageMetric {
     fn write(&self, buffer: &mut Vec<u8>) {
-        buffer.write_all(&self.heap_used.to_le_bytes()).unwrap();
-        buffer.write_all(&self.system_total.to_le_bytes()).unwrap();
-        buffer.write_all(&self.system_free.to_le_bytes()).unwrap();
+        buffer.write_all(&self.heap_used.to_ne_bytes()).unwrap();
+        buffer.write_all(&self.system_total.to_ne_bytes()).unwrap();
+        buffer.write_all(&self.system_free.to_ne_bytes()).unwrap();
     }
     
     fn raw_len(&self) -> u16 {
@@ -49,22 +49,28 @@ impl Serializable for MemoryUsageMetric {
     }
 }
 
-#[repr(C)]
 #[derive(Debug)]
 struct ProcessInfoMetric {
     pid: u64,
 
     thread_count: u64,
+
+    name: String,
+    cpu_time_ns: u64
 }
 
 impl Serializable for ProcessInfoMetric {
     fn write(&self, buffer: &mut Vec<u8>) {
-        buffer.write_all(&self.pid.to_le_bytes()).unwrap();
-        buffer.write_all(&self.thread_count.to_le_bytes()).unwrap();
+        buffer.write_all(&self.pid.to_ne_bytes()).unwrap();
+        buffer.write_all(&self.thread_count.to_ne_bytes()).unwrap();
+        buffer.write_all(&self.cpu_time_ns.to_ne_bytes()).unwrap();
+        // TODO: Some overflow check?
+        buffer.write_all(&(self.name.len() as u16).to_ne_bytes()).unwrap();
+        buffer.write_all(&self.name.as_bytes()).unwrap();
     }
 
     fn raw_len(&self) -> u16 {
-        16
+        8 + 8 + 2 + (self.name.len() as u16) + 8
     }
 }
 
@@ -123,9 +129,12 @@ pub fn getmetrics(
 
             count += 1;
         } else if i == MetricFlags::ProcessInfo {
+            // TODO: Get process by its ID.
             metric = Box::new(ProcessInfoMetric {
                 pid: proc.id as _,
                 thread_count: proc.thread_count.load(Ordering::Relaxed) as _,
+                cpu_time_ns: noct_sched::process_cpu_time(&proc),
+                name: proc.name.lock().clone()
             });
 
             id = 1;

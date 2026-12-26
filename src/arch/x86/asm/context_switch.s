@@ -1,4 +1,7 @@
-.set ASP_BASE, 0x2C
+.set THREAD_PROCESS, 0x04
+.set THREAD_STACK, 0x0C
+
+.set ASP_BASE, 0x28
 .set ASP_BASE_FXSAVE, (ASP_BASE)
 .set ASP_BASE_TSS_KSTACK, (ASP_BASE + 4)
 
@@ -27,14 +30,14 @@ __context_switch:
     mov 48(%esp), %ebx  # Next thread
 
     # Save stack (0x10 = Thread::ThreadStack::stack_pointer)
-    mov %esp, 0x10(%eax)
+    mov %esp, THREAD_STACK(%eax)
 
     # Save SIMD context (0x20 = Thread::arch_specific_region)
     mov ASP_BASE_FXSAVE(%eax), %ecx
     fxsave (%ecx)
 
     # Load stack
-    mov 0x10(%ebx), %esp
+    mov THREAD_STACK(%ebx), %esp
 
     # Restore SIMD context
     mov ASP_BASE_FXSAVE(%ebx), %edx
@@ -48,8 +51,8 @@ __context_switch:
     mov %ecx, 4(%edx)
 
     # Get current process' PD
-    mov 0x4(%esi), %ecx   # PD of current process
-    mov 0x4(%edi), %edx   # PD of next process
+    mov THREAD_PROCESS(%esi), %ecx   # PD of current process
+    mov THREAD_PROCESS(%edi), %edx   # PD of next process
 
     cmp %ecx, %edx
     je .done
