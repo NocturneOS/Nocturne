@@ -7,7 +7,10 @@
 // C010_0000: Kernel itself
 // C010_0000 + KERNEL_SIZE: Physical memory bitmap
 
-use core::{ops::Range, sync::atomic::{AtomicUsize, Ordering}};
+use core::{
+    ops::Range,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 use multiboot2::BootInformation;
 use noct_logger::qemu_log;
@@ -223,40 +226,89 @@ pub fn used_page_count() -> usize {
 }
 
 pub fn total_page_count() -> usize {
-    noct_sysinfo::info().installed_memory.unwrap() / arch::get_page_size()
+    noct_sysinfo::info().physical_memory_pages.unwrap()
 }
 
 pub fn init(boot: &BootInformation) {
-    {
-        let available_mem = noct_sysinfo::info().kernel_area_end;
+    let page_size = arch::get_page_size();
+    let (kernel_area_end, bitmap_size, managed_pages) = {
+        let info = noct_sysinfo::info();
 
-        unsafe { BITMAP_START_VIRT = available_mem.next_multiple_of(0x1000) };
+        (
+            info.kernel_area_end,
+            info.physical_memory_bitmap_size.unwrap(),
+            info.physical_memory_pages.unwrap(),
+        )
+    };
+
+    let managed_memory_end = managed_pages * page_size;
+
+    unsafe {
+        BITMAP_START_VIRT = kernel_area_end.next_multiple_of(page_size);
     }
 
     qemu_log!("BITMAP START AT: {:x?}", unsafe { BITMAP_START_VIRT });
 
-    // Zero out the bitmap, marking all memory as free.
-
-    // Don't disable interrupts here - multithreading is not available while physical memory manager is not initialized.
-    bitmap_mut().fill(0);
+    // Start with all pages reserved.
+    // Available regions from the memory map will be freed below.
+    bitmap_mut().fill(usize::MAX);
+    
+    PAGES_USED.store(managed_pages, Ordering::Relaxed);
 
     qemu_log!("Bitmap size: {} bytes", bitmap().len() * WORD_SIZE);
-
     qemu_log!("Bitmap length: {}", bitmap().len());
 
     let start = bitmap().as_ptr_range().start.addr();
     let end = bitmap().as_ptr_range().end.addr();
 
     qemu_log!("Bitmap: [{:#x?} - {:#x?}]", start, end);
+    qemu_log!("Managed pages: {}", managed_pages);
 
-    // Mark bitmap as used
-    let size = noct_sysinfo::info().physical_memory_bitmap_size.unwrap();
+    // Mark only fully available pages as free.
+    if let Some(memory_map) = boot.memory_map_tag() {
+        for area in memory_map
+            .memory_areas()
+            .iter()
+            .filter(|x| x.typ() == multiboot2::MemoryAreaType::Available)
+        {
+            let start = (area.start_address() as usize).next_multiple_of(page_size);
+            let end = ((area.end_address() as usize) & !(page_size - 1)).min(managed_memory_end);
 
-    let start = unsafe { BITMAP_START_VIRT } - noct_spec::KERNEL_BASE;
+            if start >= end {
+                continue;
+            }
 
-    for page in (start..start + size).step_by(arch::get_page_size()) {
+            for page in (start..end).step_by(page_size) {
+                mark_page(page, false);
+            }
+        }
+    }
+
+    // Reserve the kernel, modules, and boot information area.
+    let kernel_area_phys = (kernel_area_end - noct_spec::KERNEL_BASE)
+        .next_multiple_of(page_size)
+        .min(managed_memory_end);
+
+    for page in (0..kernel_area_phys).step_by(page_size) {
         mark_page(page, true);
     }
 
-    qemu_log!("Marked page range: {:x?} as used", start..start + size);
+    // Reserve the bitmap itself.
+    let bitmap_start_phys = unsafe { BITMAP_START_VIRT } - noct_spec::KERNEL_BASE;
+    let bitmap_end_phys = (bitmap_start_phys + bitmap_size)
+        .next_multiple_of(page_size)
+        .min(managed_memory_end);
+
+    if bitmap_start_phys < bitmap_end_phys {
+        for page in (bitmap_start_phys..bitmap_end_phys).step_by(page_size) {
+            mark_page(page, true);
+        }
+    }
+
+    qemu_log!(
+        "Reserved kernel area: 0 - {:#x?}; bitmap: {:#x?} - {:#x?}",
+        kernel_area_phys,
+        bitmap_start_phys,
+        bitmap_end_phys
+    );
 }

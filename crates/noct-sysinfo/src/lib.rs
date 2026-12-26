@@ -16,6 +16,9 @@ pub struct SystemInfo {
     // System installed memory size.
     pub installed_memory: Option<usize>,
 
+    // Number of physical pages managed by the physical memory bitmap.
+    pub physical_memory_pages: Option<usize>,
+
     // Bitmap size.
     pub physical_memory_bitmap_size: Option<usize>,
 

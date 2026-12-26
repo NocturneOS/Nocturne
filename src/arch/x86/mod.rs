@@ -91,80 +91,22 @@ pub extern "C" fn __arch_init(multiboot_header: *const BootInformationHeader) ->
     interrupts::exceptions::register_exceptions();
     noct_pic::init();
 
-    let total_memory_size = (bootinfo
-        .basic_memory_info_tag()
-        .map(|x| x.memory_lower() + x.memory_upper())
-        .unwrap()
-        << 10) as _;
-
-    mem::paging::preinit(total_memory_size, &bootinfo);
-
-    noct_physmem_alloc::init(&bootinfo);
-
-    tss::init();
-
-    // After physical memory initialization we have to mark reserved memory as used.
-    for i in bootinfo
+    let managed_memory_end = bootinfo
         .memory_map_tag()
         .unwrap()
         .memory_areas()
         .iter()
-        .filter(|x| x.typ() != multiboot2::MemoryAreaType::Available)
-        .map(|x| (x.start_address(), x.size()))
-    {
-        let addr_start = noct_tools::align_value(i.0.try_into().unwrap(), arch::get_page_size());
+        .filter(|x| x.typ() == multiboot2::MemoryAreaType::Available)
+        .map(|x| x.end_address() as usize)
+        .max()
+        .expect("No available memory areas in memory map")
+        .next_multiple_of(arch::get_page_size());
 
-        if i.0 + i.1 - 1 >= usize::MAX as _ {
-            break;
-        }
+    mem::paging::preinit(managed_memory_end);
 
-        let addr_end =
-            noct_tools::align_value((i.0 + i.1 - 1).try_into().unwrap(), arch::get_page_size());
+    noct_physmem_alloc::init(&bootinfo);
 
-        if addr_start > total_memory_size {
-            continue;
-        }
-
-        for addr in (addr_start..addr_end).step_by(arch::get_page_size()) {
-            noct_physmem_alloc::mark_page(addr.try_into().unwrap(), true);
-        }
-
-        qemu_log!(
-            "[reserved memmap] Marked {:#x?} - {:#x?} as reserved.",
-            addr_start,
-            addr_end
-        );
-    }
-
-    // Reserve memory for modules we load.
-
-    {
-        let kernel_area = noct_sysinfo::info().kernel_area_end - noct_spec::KERNEL_BASE;
-
-        for addr in (0..kernel_area).step_by(arch::get_page_size()) {
-            noct_physmem_alloc::mark_page(addr, true);
-        }
-
-        qemu_log!(
-            "[kernel area] Marked area {:08x} - {:08x} as reserved.",
-            0,
-            kernel_area
-        );
-    }
-
-    if let Some(module_end) = bootinfo.module_tags().map(|mo| mo.end_address() as usize).max() {
-        let module_end_addr = module_end.next_multiple_of(arch::get_page_size());
-
-        for addr in (0..module_end_addr).step_by(arch::get_page_size()) {
-            noct_physmem_alloc::mark_page(addr, true);
-        }
-
-        qemu_log!(
-            "[module] Marked area ({:08x} - {:08x}) as reserved.",
-            0,
-            module_end_addr
-        );
-    }
+    tss::init();
 
     // Update info for `kmain`
     {
@@ -176,10 +118,8 @@ pub extern "C" fn __arch_init(multiboot_header: *const BootInformationHeader) ->
 
         let mut info = noct_sysinfo::info_mut();
 
-        info.installed_memory = Some(total_memory_size);
+        info.installed_memory = Some(managed_memory_end);
 
-        // Set the start of `free memory zone` to the end of last module.
-        // If no modules specified, use kernel end address.
         info.available_memory_start = Some(available_memory_start);
     }
 

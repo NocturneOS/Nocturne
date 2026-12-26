@@ -1,8 +1,5 @@
-use noct_boot::Module;
 use noct_mem::paging::{self, GlobalPagingArchitecture, Page, PageFlags, PagingHierarchy};
-use noct_spec::WORD_SIZE;
-
-use multiboot2::BootInformation;
+use noct_spec::{WORD_SIZE, WORD_SIZE_BITS};
 
 use crate::qemu_log;
 
@@ -11,10 +8,7 @@ use crate::qemu_log;
 // C010_0000: Kernel itself
 // C010_0000 + KERNEL_SIZE: Physical memory bitmap
 
-pub fn preinit(
-    available_memory_size: usize,
-    boot: &BootInformation,
-) {
+pub fn preinit(managed_memory_end: usize) {
     let kernel_start = noct_sysinfo::info().kernel_start;
     let kernel_end = noct_sysinfo::info().kernel_end;
     let kernel_area_end = noct_sysinfo::info().kernel_area_end;
@@ -28,24 +22,27 @@ pub fn preinit(
     qemu_log!("Kernel size is: {kernel_size:x}");
     qemu_log!("Complete kernel size is: {complete_kernel_size:x}");
 
-    qemu_log!("Available memory: {:#?}", available_memory_size);
-    qemu_log!("Pages: {:?}", available_memory_size / paging::PAGE_SIZE);
+    qemu_log!("Managed memory end: {:#?}", managed_memory_end);
 
-    // Divide memory by pages and then by 8 (bits in one byte) - it's the bitmap size.
-    let mut phys_bitmap_size = (available_memory_size / paging::PAGE_SIZE) / 8;
+    let managed_pages = managed_memory_end.div_ceil(paging::PAGE_SIZE);
+    qemu_log!("Managed pages: {:?}", managed_pages);
 
-    // Align it to usize boundary.
-    if !phys_bitmap_size.is_multiple_of(WORD_SIZE) {
-        qemu_log!("Aligning it");
-        phys_bitmap_size = noct_tools::align_value(phys_bitmap_size, WORD_SIZE);
+    let bitmap_words = managed_pages.div_ceil(WORD_SIZE_BITS);
+    let phys_bitmap_size = bitmap_words * WORD_SIZE;
+
+    {
+        let mut info = noct_sysinfo::info_mut();
+        info.physical_memory_pages = Some(managed_pages);
+        info.physical_memory_bitmap_size = Some(phys_bitmap_size);
     }
-
-    noct_sysinfo::info_mut().physical_memory_bitmap_size = Some(phys_bitmap_size);
 
     qemu_log!("Physical memory bitmap size: {} bytes", phys_bitmap_size);
 
+    // The physical memory bitmap starts at the next page after the kernel area.
+    let bitmap_start = kernel_area_end.next_multiple_of(paging::PAGE_SIZE);
+
     // Combine it together
-    let total_needed_size = complete_kernel_size + phys_bitmap_size;
+    let total_needed_size = (bitmap_start - kernel_start) + phys_bitmap_size;
 
     let real_kernel_end = kernel_start + total_needed_size;
 

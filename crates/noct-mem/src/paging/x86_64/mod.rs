@@ -311,7 +311,7 @@ pub fn is_memory_accessible(addr: usize) -> bool {
     virt2phys(addr).is_some()
 }
 
-pub fn preinit(available_memory_size: usize) {
+pub fn preinit(managed_memory_end: usize) {
     let kernel_start = noct_sysinfo::info().kernel_start;
     let kernel_end = noct_sysinfo::info().kernel_end;
     let kernel_area_end = noct_sysinfo::info().kernel_area_end;
@@ -328,19 +328,19 @@ pub fn preinit(available_memory_size: usize) {
     qemu_log!("Kernel size is: {kernel_size:x}");
     qemu_log!("Complete kernel size is: {complete_kernel_size:x}");
 
-    qemu_log!("Available memory: {:#?}", available_memory_size);
-    qemu_log!("Pages: {:?}", available_memory_size / PAGE_SIZE);
+    qemu_log!("Managed memory end: {:#x?}", managed_memory_end);
 
-    // Divide memory by pages and then by 8 (bits in one byte) - it's the bitmap size.
-    let mut phys_bitmap_size = (available_memory_size / PAGE_SIZE) / 8;
+    let managed_pages = managed_memory_end.div_ceil(PAGE_SIZE);
+    qemu_log!("Managed pages: {:?}", managed_pages);
 
-    // Align it to usize boundary.
-    if !phys_bitmap_size.is_multiple_of(noct_spec::WORD_SIZE) {
-        qemu_log!("Aligning it");
-        phys_bitmap_size = noct_tools::align_value(phys_bitmap_size, noct_spec::WORD_SIZE);
+    let bitmap_words = managed_pages.div_ceil(noct_spec::WORD_SIZE_BITS);
+    let phys_bitmap_size = bitmap_words * noct_spec::WORD_SIZE;
+
+    {
+        let mut info = noct_sysinfo::info_mut();
+        info.physical_memory_pages = Some(managed_pages);
+        info.physical_memory_bitmap_size = Some(phys_bitmap_size);
     }
-
-    noct_sysinfo::info_mut().physical_memory_bitmap_size = Some(phys_bitmap_size);
 
     qemu_log!("Physical memory bitmap size: {} bytes", phys_bitmap_size);
 

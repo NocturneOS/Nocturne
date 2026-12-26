@@ -29,7 +29,7 @@ pub fn init(boot: &BootInformation) {
             .map(|end| noct_spec::KERNEL_BASE + end)
             .unwrap_or(kernel_end);
 
-        core::cmp::max(last_module, boot.end_address())
+        core::cmp::max(last_module, boot.end_address()).max(kernel_end)
     };
 
     qemu_log!("Kernel area ends at: {:#x?}", noct_sysinfo::info().kernel_area_end);
