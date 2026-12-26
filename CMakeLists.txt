@@ -161,14 +161,16 @@ if(
 
 	add_custom_target(
 		strip_down
-		COMMAND strip -s ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL}
-		COMMENT "Stripping binary..."
+		COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL} ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL}.stripped
+		COMMAND strip -s ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL}.stripped
+		WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+		COMMENT "Creating stripped kernel copy..."
 		DEPENDS copy_symbols
 	)
 
 	add_custom_target(
 		copy_kernel
-		COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL} ${ISO_DIR}/${KERNEL}
+		COMMAND cp ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL}.stripped ${ISO_DIR}/${KERNEL}
 		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 		DEPENDS strip_down
 		COMMENT "Copying kernel to iso..."
