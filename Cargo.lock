@@ -325,7 +325,6 @@ dependencies = [
  "noct-input",
  "noct-logger",
  "noct-sched",
- "noct-tools",
  "spin 0.12.3",
 ]
 
@@ -432,13 +431,11 @@ name = "noct-physmem-alloc"
 version = "0.1.0"
 dependencies = [
  "multiboot2",
- "noct-boot",
  "noct-cpu",
  "noct-logger",
  "noct-spec",
  "noct-sync",
  "noct-sysinfo",
- "noct-tools",
 ]
 
 [[package]]

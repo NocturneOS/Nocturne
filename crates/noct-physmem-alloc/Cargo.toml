@@ -5,10 +5,9 @@ edition = "2024"
 
 [dependencies]
 noct-cpu = { path = "../noct-cpu" }
-noct-spec = { path = "../noct-spec" }
-noct-tools = { path = "../noct-tools" }
 noct-logger = { path = "../noct-logger" }
+noct-spec = { path = "../noct-spec" }
+noct-sync = { path = "../noct-sync" }
 noct-sysinfo = { path = "../noct-sysinfo" }
-noct-boot = { path = "../noct-boot" }
 
 multiboot2 = "0.26.1"

@@ -4,6 +4,7 @@ mod alloc_support;
 pub use alloc_support::{allocate_no_map, init, heap_bounds};
 use noct_logger::qemu_log;
 use noct_sync::interrupt_locker::InterruptLocker;
+use noct_sync::irqsafe::{IrqSafeMutex, IrqSafeMutexGuard};
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::ops::Range;
@@ -18,13 +19,13 @@ use crate::paging::{self, PageFlags};
 const PAGE_FLAGS: PageFlags = PageFlags::Present.union(PageFlags::Writeable);
 
 pub struct ArenaAllocator {
-    inner: Mutex<InnerArenaAllocator>,
+    inner: IrqSafeMutex<InnerArenaAllocator>,
 }
 
 impl ArenaAllocator {
     pub const fn new() -> Self {
         Self {
-            inner: Mutex::new(InnerArenaAllocator::new()),
+            inner: IrqSafeMutex::new(InnerArenaAllocator::new()),
         }
     }
 
@@ -35,7 +36,7 @@ impl ArenaAllocator {
             .init(heap_start, heap_size)
     }
 
-    fn inner(&self) -> MutexGuard<'_, InnerArenaAllocator> {
+    fn inner(&self) -> IrqSafeMutexGuard<'_, InnerArenaAllocator> {
         let lock = self.inner.try_lock().expect("Heap locking failed!");
         // let lock = self.inner.lock();
         lock
