@@ -1,4 +1,4 @@
-use core::ops::{Deref, DerefMut};
+use core::{marker::PhantomData, ops::{Deref, DerefMut}};
 
 use crate::interrupt_locker::InterruptLocker;
 
@@ -8,11 +8,14 @@ pub struct IrqSafeMutex<T> {
 }
 
 pub struct IrqSafeMutexGuard<'a, T> {
-    // IMPORTANT: declaration order = drop order.
-    // I was wondering that when I was fixing `carousel` project :)
-    // The spinlock guard must drop before interrupts are restored.
     guard: Option<spin::MutexGuard<'a, T>>,
     _irq: InterruptLocker,
+
+    // Prevent to be Sync and Send: if a guard moves to another
+    // CPU/thread and drops it will restore flags on the wrong CPU.
+    
+    // raw ptrs are !Send + !Sync
+    _not_send: PhantomData<*const ()>, 
 }
 
 impl<T> IrqSafeMutex<T> {
@@ -32,6 +35,7 @@ impl<T> IrqSafeMutex<T> {
         IrqSafeMutexGuard {
             guard: guard.into(),
             _irq: irq,
+            _not_send: PhantomData
         }
     }
 
@@ -43,6 +47,7 @@ impl<T> IrqSafeMutex<T> {
         Some(IrqSafeMutexGuard {
             guard: guard.into(),
             _irq: irq,
+            _not_send: PhantomData
         })
     }
 }
