@@ -48,14 +48,14 @@ impl PageAllocator {
         }
     }
 
-    fn bitmap(&self) -> &'static [usize] {
+    fn bitmap(&self) -> &[usize] {
         let rawptr = self.bitmap_start.load(Ordering::Relaxed);
         let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
         unsafe { core::slice::from_raw_parts(rawptr, bitmap_length) }
     }
 
-    fn bitmap_mut(&self) -> &'static mut [usize] {
+    fn bitmap_mut(&self) -> &mut [usize] {
         let rawptr = self.bitmap_start.load(Ordering::Relaxed);
         let bitmap_length = self.bitmap_length.load(Ordering::Relaxed);
 
