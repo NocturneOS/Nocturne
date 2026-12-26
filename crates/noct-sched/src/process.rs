@@ -40,6 +40,8 @@ pub struct Process {
 
     // Heap goes there. Every `Heap`'s method should accept address_space as a parameter, so that it can be used in the context of the process.
     pub heap: Mutex<Option<noct_mem::external_heap::Heap<GlobalPagingArchitecture>>>,
+
+    pub cpu_time_ns: AtomicU64,   // nanoseconds
 }
 
 pub struct ProcessHandle {
@@ -146,6 +148,7 @@ impl Process {
             handle: Some(ProcessHandle::new(pid).into()),
             resources: descriptors.into(),
             heap: None.into(), // heap will be initialized after the program image is loaded and the heap region is determined
+            cpu_time_ns: 0.into(),
         }
     }
 
@@ -165,6 +168,7 @@ impl Process {
             handle: None,
             resources: descriptors.into(),
             heap: None.into(), // this method is only used on kernel initialization, heap is managed externally.
+            cpu_time_ns: 0.into(),
         }
     }
 
