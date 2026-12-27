@@ -74,26 +74,36 @@ impl Port {
         if !command.spin_up_device() {
             // Clear error reg
             write_register(mmio, index, port_registers::REG_SATA_ERROR, 0xFFFF_FFFF);
+
+            // TODO: Replace `sleep_ms` with checks
             sleep_ms(10);
 
             write_register(mmio, index, port_registers::REG_SATA_CONTROL, 0);
+
+            // TODO: Replace `sleep_ms` with checks
             sleep_ms(10);
 
             command =
                 PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
             command.set_spin_up_device(true);
             write_register(mmio, index, port_registers::REG_COMMAND, command.raw());
+            
+            // TODO: Replace `sleep_ms` with checks
             sleep_ms(20);
         }
 
         // Clear error reg
         write_register(mmio, index, port_registers::REG_SATA_ERROR, 0xFFFF_FFFF);
+        
+        // TODO: Replace `sleep_ms` with checks
         sleep_ms(10);
 
         // Enable FIS receiving
         command = PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
         command.set_fis_receive_enabled(true);
         write_register(mmio, index, port_registers::REG_COMMAND, command.raw());
+        
+        // TODO: Replace `sleep_ms` with checks
         sleep_ms(10);
 
         // Enable link
