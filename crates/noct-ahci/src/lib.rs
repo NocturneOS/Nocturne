@@ -4,6 +4,7 @@ extern crate alloc;
 
 pub mod fis;
 pub mod hba;
+pub mod memory;
 pub mod mmio;
 pub mod protocol;
 pub mod regs;

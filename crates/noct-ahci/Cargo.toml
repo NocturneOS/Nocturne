@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 noct-mem = { path = "../noct-mem" }
 noct-physmem-alloc = { path = "../noct-physmem-alloc" }
+noct-tools = { path = "../noct-tools" }
