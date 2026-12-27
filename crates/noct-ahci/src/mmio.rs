@@ -13,8 +13,8 @@ pub enum MmioError {
 
 /// A cache-disabled mapping of a physical MMIO range.
 pub struct MmioRegion {
-    allocation_ptr: NonNull<u8>,
-    data_ptr: NonNull<u8>,
+    allocation_addr: usize,
+    data_addr: usize,
     layout: Layout,
     mapping: Option<MappingContext>,
     len: usize,
@@ -44,18 +44,14 @@ impl MmioRegion {
 
         // IMPORTANT: Disable cache to guarantee write/read is completed (with volatile writes/reads)
         let flags = PageFlags::Present | PageFlags::Writeable | PageFlags::CacheDisable;
-        let mapping = MappingContext::map(
-            physical_page,
-            allocation_ptr.as_ptr().addr(),
-            mapped_len,
-            flags,
-        );
+        let allocation_addr = allocation_ptr.as_ptr().addr();
+        let mapping = MappingContext::map(physical_page, allocation_addr, mapped_len, flags);
 
-        let data_ptr = unsafe { NonNull::new_unchecked(allocation_ptr.as_ptr().add(page_offset)) };
+        let data_addr = unsafe { allocation_ptr.as_ptr().add(page_offset) }.addr();
 
         Ok(Self {
-            allocation_ptr,
-            data_ptr,
+            allocation_addr,
+            data_addr,
             layout,
             mapping: Some(mapping),
             len: byte_count,
@@ -78,7 +74,7 @@ impl MmioRegion {
                 .is_some_and(|end| end <= self.len)
         );
 
-        unsafe { (self.data_ptr.as_ptr().add(offset) as *const u32).read_volatile() }
+        unsafe { ((self.data_addr + offset) as *const u32).read_volatile() }
     }
 
     pub fn write32(&self, offset: usize, value: u32) {
@@ -89,7 +85,7 @@ impl MmioRegion {
                 .is_some_and(|end| end <= self.len)
         );
 
-        unsafe { (self.data_ptr.as_ptr().add(offset) as *mut u32).write_volatile(value) };
+        unsafe { ((self.data_addr + offset) as *mut u32).write_volatile(value) };
     }
 }
 
@@ -99,6 +95,6 @@ impl Drop for MmioRegion {
         drop(self.mapping.take());
 
         // Then dealloc virtual memory block.
-        unsafe { alloc::alloc::dealloc(self.allocation_ptr.as_ptr(), self.layout) };
+        unsafe { alloc::alloc::dealloc(self.allocation_addr as *mut u8, self.layout) };
     }
 }
