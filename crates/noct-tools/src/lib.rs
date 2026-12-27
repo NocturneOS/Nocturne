@@ -1,5 +1,7 @@
 #![no_std]
 
+// TODO: Use #[cfg(feature = ...)] to control dependencies and related functions
+
 pub mod without_interrupts;
 
 #[inline]

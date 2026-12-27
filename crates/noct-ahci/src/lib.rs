@@ -1,7 +1,10 @@
 #![no_std]
 
+extern crate alloc;
+
 pub mod fis;
 pub mod hba;
+pub mod mmio;
 pub mod protocol;
 pub mod regs;
 

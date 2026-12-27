@@ -34,6 +34,7 @@ pub fn heap_bounds() -> Range<usize> {
     GLOBAL_ALLOCATOR.inner().heap_bounds()
 }
 
+/// Allocate memory with the given layout without mapping it
 pub unsafe fn allocate_no_map(layout: Layout) -> *mut u8 {
     let il = InterruptLocker::lock();
 

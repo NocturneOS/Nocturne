@@ -176,6 +176,11 @@ dependencies = [
 [[package]]
 name = "noct-ahci"
 version = "0.1.0"
+dependencies = [
+ "noct-mem",
+ "noct-physmem-alloc",
+ "noct-tools",
+]
 
 [[package]]
 name = "noct-apic"
