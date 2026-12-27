@@ -174,6 +174,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-ahci"
+version = "0.1.0"
+
+[[package]]
 name = "noct-apic"
 version = "0.1.0"
 dependencies = [
@@ -573,6 +577,7 @@ dependencies = [
  "multiboot2",
  "noct-ac97",
  "noct-acpi",
+ "noct-ahci",
  "noct-apic",
  "noct-ata",
  "noct-audio",
