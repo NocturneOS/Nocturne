@@ -100,6 +100,7 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
     noct_ps2::init();
 
     noct_ata::init();
+    noct_ahci::init().inspect_err(|e| { qemu_log!("Failed to init AHCI: {e:?}"); }).ok();
 
     noct_audio::init();
 
