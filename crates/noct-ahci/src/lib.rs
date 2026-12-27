@@ -1,8 +1,8 @@
 #![no_std]
 
 pub mod fis;
+pub mod hba;
+pub mod protocol;
 pub mod regs;
 
-pub const SIGNATURE_SATAPI: u32 = 0xEB140101;
-pub const SIGNATURE_SATA: u32 = 0x00000101;
-
+pub use protocol::{SIGNATURE_SATA, SIGNATURE_SATAPI};
