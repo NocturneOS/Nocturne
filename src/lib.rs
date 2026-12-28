@@ -172,22 +172,22 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
 
     syscalls::init();
 
-    {
-        let (data, time) = noct_tools::measure_time_timer(|| noct_fs::read_file("ata0:/message.txt"));
+    // {
+    //     let (data, time) = noct_tools::measure_time_timer(|| noct_fs::read_file("ata0:/message.txt"));
 
-        qemu_log!("Time: {} ms", time);
+    //     qemu_log!("Time: {} ms", time);
 
-        match data {
-            Ok(data) => {
-                let s = str::from_utf8(&data).unwrap();
+    //     match data {
+    //         Ok(data) => {
+    //             let s = str::from_utf8(&data).unwrap();
 
-                qemu_log!("Data: {s:?}");
-            }
-            Err(e) => {
-                qemu_log!("Error: {e:?}");
-            }
-        }
-    }
+    //             qemu_log!("Data: {s:?}");
+    //         }
+    //         Err(e) => {
+    //             qemu_log!("Error: {e:?}");
+    //         }
+    //     }
+    // }
 
     // TODO: Use kernel cmdline parameters to get root dir (or throw a panic if not present like in Linux)
     noct_sched::this_process().chdir("mem0:/");

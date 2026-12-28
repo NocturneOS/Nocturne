@@ -41,6 +41,8 @@ pub fn init() -> Result<(), AhciError> {
 
     register_interrupt_handler(0x20u8.wrapping_add(controller.irq), irq_handler);
 
+    crate::diskman::register_drives(controller);
+
     qemu_log!("AHCI initialized");
 
     Ok(())

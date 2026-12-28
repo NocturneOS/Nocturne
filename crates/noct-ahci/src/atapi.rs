@@ -108,6 +108,18 @@ pub fn eject(controller: &Controller, port: &Port) -> Result<(), AhciError> {
     send_packet_no_data(controller, port, &command)
 }
 
+pub fn load(controller: &Controller, port: &Port) -> Result<(), AhciError> {
+    if !port.is_atapi() {
+        return Err(AhciError::Unsupported);
+    }
+
+    let mut command = [0u8; 16];
+    command[0] = ATAPI_CMD_START_STOP;
+    command[4] = 0b11;
+
+    send_packet_no_data(controller, port, &command)
+}
+
 pub fn read_sectors(
     controller: &Controller,
     port: &Port,
