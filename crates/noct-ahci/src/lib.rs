@@ -6,6 +6,7 @@ pub mod controller;
 pub mod error;
 pub mod fis;
 pub mod hba;
+pub mod info;
 pub mod memory;
 pub mod mmio;
 pub mod port;

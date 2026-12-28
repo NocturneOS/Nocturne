@@ -1,3 +1,5 @@
+//! AHCI driver errors.
+
 use crate::{memory::DmaError, mmio::MmioError};
 
 // TODO: Use `thiserror`?
@@ -9,6 +11,14 @@ pub enum AhciError {
     BarIsNotMemory(u8),
     Mmio(MmioError),
     Dma(DmaError),
+    PortHung,
+    NoFreeCommandSlot,
+    CommandTimeout,
+    TaskFileError(u32),
+    Unsupported,
+    InvalidBuffer,
+    InvalidSectorCount,
+    InvalidLba,
 }
 
 impl From<MmioError> for AhciError {
