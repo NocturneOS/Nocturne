@@ -19,6 +19,7 @@ pub enum AhciError {
     InvalidBuffer,
     InvalidSectorCount,
     InvalidLba,
+    NoMedium,
 }
 
 impl From<MmioError> for AhciError {

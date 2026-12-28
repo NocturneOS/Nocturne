@@ -17,7 +17,7 @@ use crate::{
     regs::{COMMAND_SLOT_COUNT, PortCommand, TaskFileData, port as port_registers},
 };
 
-const H2D_FIS_LENGTH_DWORDS: u8 = 5;
+pub(crate) const H2D_FIS_LENGTH_DWORDS: u8 = 5;
 const WAIT_READY_SPIN_LIMIT: u32 = 1_000_000;
 const COMMAND_SPIN_LIMIT: u32 = 10_000;
 
@@ -174,7 +174,7 @@ fn prepare_rw_command(
     Ok(())
 }
 
-fn prepare_slot<'a>(
+pub(crate) fn prepare_slot<'a>(
     state: &'a mut PortState,
     slot: usize,
 ) -> (&'a mut CommandHeader, &'a mut CommandTable) {
@@ -204,7 +204,7 @@ fn prepare_slot<'a>(
     (header, table)
 }
 
-fn prepare_h2d_fis(table: &mut CommandTable) -> &mut FisRegH2D {
+pub(crate) fn prepare_h2d_fis(table: &mut CommandTable) -> &mut FisRegH2D {
     let fis = unsafe { &mut *table.cfis.as_mut_ptr().cast::<FisRegH2D>() };
 
     fis.fis_type = FisType::REG_HOST_TO_DEVICE;
@@ -213,7 +213,7 @@ fn prepare_h2d_fis(table: &mut CommandTable) -> &mut FisRegH2D {
     fis
 }
 
-fn free_command_slot(
+pub(crate) fn free_command_slot(
     mmio: &MmioRegion,
     port_index: usize,
     slot_count: u8,
@@ -255,7 +255,11 @@ fn wait_ready(mmio: &MmioRegion, port_index: usize) -> bool {
     }
 }
 
-fn send_command(mmio: &MmioRegion, port_index: usize, slot: u8) -> Result<(), AhciError> {
+pub(crate) fn send_command(
+    mmio: &MmioRegion,
+    port_index: usize,
+    slot: u8,
+) -> Result<(), AhciError> {
     if !wait_ready(mmio, port_index) {
         return Err(AhciError::PortHung);
     }

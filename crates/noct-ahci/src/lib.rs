@@ -17,5 +17,5 @@ pub mod regs;
 
 pub use controller::{controller, init, is_initialized};
 pub use error::AhciError;
-pub use info::DeviceInfo;
+pub use info::{AtapiCapacity, DeviceInfo, MediaStatus};
 pub use protocol::{SIGNATURE_SATA, SIGNATURE_SATAPI};
