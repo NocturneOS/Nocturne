@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+pub mod atapi;
 pub mod command;
 pub mod controller;
 pub mod device;
