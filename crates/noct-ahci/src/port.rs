@@ -5,11 +5,12 @@ use core::{
     sync::atomic::{Ordering, compiler_fence},
 };
 
-use spin::Mutex;
+use spin::{Mutex, MutexGuard};
 
 use crate::{
     error::AhciError,
     hba::{COMMAND_TABLE_PRDT_ENTRY_COUNT, CommandTable, PortMemory},
+    info::DeviceInfo,
     memory::PortDmaMemory,
     mmio::MmioRegion,
     protocol::{SIGNATURE_SATA, SIGNATURE_SATAPI},
@@ -39,7 +40,8 @@ impl PortDeviceKind {
 
 pub(crate) struct PortState {
     // Hold the memory allocation
-    pub(crate) _memory: PortDmaMemory,
+    pub(crate) memory: PortDmaMemory,
+    pub(crate) info: Option<DeviceInfo>,
 }
 
 /// An initialized, attached AHCI port.
@@ -48,7 +50,7 @@ pub struct Port {
     signature: u32,
     kind: PortDeviceKind,
 
-    _state: Mutex<PortState>,
+    state: Mutex<PortState>,
 }
 
 impl Port {
@@ -87,14 +89,14 @@ impl Port {
                 PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
             command.set_spin_up_device(true);
             write_register(mmio, index, port_registers::REG_COMMAND, command.raw());
-            
+
             // TODO: Replace `sleep_ms` with checks
             sleep_ms(20);
         }
 
         // Clear error reg
         write_register(mmio, index, port_registers::REG_SATA_ERROR, 0xFFFF_FFFF);
-        
+
         // TODO: Replace `sleep_ms` with checks
         sleep_ms(10);
 
@@ -102,7 +104,7 @@ impl Port {
         command = PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
         command.set_fis_receive_enabled(true);
         write_register(mmio, index, port_registers::REG_COMMAND, command.raw());
-        
+
         // TODO: Replace `sleep_ms` with checks
         sleep_ms(10);
 
@@ -137,7 +139,7 @@ impl Port {
             index,
             signature,
             kind: PortDeviceKind::from_signature(signature),
-            _state: Mutex::new(PortState { _memory: memory }),
+            state: Mutex::new(PortState { memory, info: None }),
         }))
     }
 
@@ -246,9 +248,17 @@ impl Port {
         matches!(self.kind, PortDeviceKind::Satapi)
     }
 
-    // pub(crate) fn lock_state(&self) -> MutexGuard<'_, PortState> {
-    //     self.state.lock()
-    // }
+    pub(crate) fn lock_state(&self) -> MutexGuard<'_, PortState> {
+        self.state.lock()
+    }
+
+    pub(crate) fn set_info(&self, info: DeviceInfo) {
+        self.state.lock().info = Some(info);
+    }
+
+    pub fn info(&self) -> Option<DeviceInfo> {
+        self.state.lock().info
+    }
 }
 
 #[inline]
