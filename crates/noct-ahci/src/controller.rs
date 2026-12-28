@@ -5,9 +5,10 @@ use noct_pci::bar::BARType;
 use spin::Once;
 
 use crate::{
+    command,
     error::AhciError,
     mmio::MmioRegion,
-    port::{Port, read_register, write_register},
+    port::{Port, PortDeviceKind, read_register, write_register},
     regs::{
         GlobalHostControl, HbaCapabilities, PORT_COUNT, hba as hba_registers,
         port as port_registers,
@@ -162,6 +163,22 @@ impl Controller {
                         port.signature(),
                         port.kind()
                     );
+
+                    if matches!(port.kind(), PortDeviceKind::Sata | PortDeviceKind::Satapi) {
+                        match command::identify(&mmio, &port, command_slots, port.is_atapi()) {
+                            Ok(info) => {
+                                qemu_log!(
+                                    "\tIdentified drive: {} sectors, block size {} bytes",
+                                    info.sector_count,
+                                    info.block_size()
+                                );
+                                port.set_info(info);
+                            }
+                            Err(error) => {
+                                qemu_log!("\tDrive identification failed: {error:?}");
+                            }
+                        }
+                    }
 
                     ports[index] = Some(port);
                 }
