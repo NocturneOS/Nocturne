@@ -4,6 +4,7 @@ extern crate alloc;
 
 pub mod command;
 pub mod controller;
+pub mod device;
 pub mod error;
 pub mod fis;
 pub mod hba;
