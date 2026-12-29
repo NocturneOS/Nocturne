@@ -1,33 +1,32 @@
 #![no_std]
 
-use core::ffi::CStr;
-
 use lazy_static::lazy_static;
 use noct_cmdline_parser::Cmdline;
 use spin::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 #[derive(Debug, Default)]
 pub struct SystemInfo {
-    // Addresses of kernel bounds extracted from the linker script definitions.
+    /// Addresses of kernel bounds extracted from the linker script definitions.
     pub kernel_start: usize,
     pub kernel_end: usize,
 
-    // Kernel end with bootloader modules included
+    /// Kernel end with bootloader modules included
     pub kernel_area_end: usize,
 
-    // System installed memory size.
+    /// System installed memory size.
     pub installed_memory: Option<usize>,
 
-    // Number of physical pages managed by the physical memory bitmap.
+    /// Number of physical pages managed by the physical memory bitmap.
     pub physical_memory_pages: Option<usize>,
 
-    // Bitmap size.
+    /// Bitmap size.
     pub physical_memory_bitmap_size: Option<usize>,
 
-    // The free zone that is usually needed for heap.
+    /// The free zone that is usually needed for heap.
     pub available_memory_start: Option<usize>,
 
-    pub kernel_cmdline: Option<&'static CStr>
+    /// Kernel's cmdline
+    pub kernel_cmdline: Option<Cmdline<'static>>
 }
 
 lazy_static! {

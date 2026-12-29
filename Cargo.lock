@@ -594,6 +594,7 @@ dependencies = [
  "noct-ata",
  "noct-audio",
  "noct-boot",
+ "noct-cmdline-parser",
  "noct-cpu",
  "noct-descriptor",
  "noct-diskman",

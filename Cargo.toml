@@ -61,6 +61,7 @@ noct-audio = { path = "crates/noct-audio" }
 noct-ata = { path = "crates/noct-ata" }
 noct-boot = { path = "crates/noct-boot" }
 noct-cpu = { path = "crates/noct-cpu" }
+noct-cmdline-parser = { path = "crates/noct-cmdline-parser" }
 noct-rtc = { path = "crates/noct-rtc" }
 noct-diskman = { path = "crates/noct-diskman" }
 noct-fsman = { path = "crates/noct-fsman" }

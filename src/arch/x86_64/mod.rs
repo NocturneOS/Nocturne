@@ -1,6 +1,7 @@
 use core::ffi::CStr;
 
 use multiboot2::{BootInformation, BootInformationHeader};
+use noct_cmdline_parser::Cmdline;
 use noct_cpu::{gdt, idt, tss};
 use noct_mem::paging;
 
@@ -96,7 +97,8 @@ pub extern "C" fn __arch_init(header: *const BootInformationHeader) -> ! {
                 // SAFETY: cmdline's address is static, so can't be moved.
                 ptr.map(|x| unsafe { CStr::from_ptr(x as *const _) })
             })
-            .flatten();
+            .flatten()
+            .map(|x| Cmdline::new(&x.to_str().unwrap()));
 
         info.installed_memory = Some(managed_memory_end);
 
