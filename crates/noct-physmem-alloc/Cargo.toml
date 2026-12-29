@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+multiboot2.workspace = true
+
 noct-cpu = { path = "../noct-cpu" }
 noct-logger = { path = "../noct-logger" }
 noct-spec = { path = "../noct-spec" }
 noct-sync = { path = "../noct-sync" }
 noct-sysinfo = { path = "../noct-sysinfo" }
-
-multiboot2 = "0.26.1"

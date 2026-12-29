@@ -45,13 +45,19 @@ members = [
 , "crates/noct-ac97", "crates/noct-apic", "crates/noct-pic", "crates/noct-net", "crates/noct-ahci"]
 resolver = "2"
 
-[dependencies]
+[workspace.dependencies]
+spin = "0.12.3"
 x86 = "0.52.0"
 lazy_static = { version = "1.5.0", features = ["spin_no_std"] }
-spin = "0.12.3"
-cfg-if = "1.0.4"
 bitflags = "2.11.1"
 multiboot2 = "0.26.1"
+
+[dependencies]
+spin.workspace = true
+x86.workspace = true
+lazy_static.workspace = true
+bitflags.workspace = true
+multiboot2.workspace = true
 
 noct-acpi = { path = "crates/noct-acpi" }
 noct-apic = { path = "crates/noct-apic" }

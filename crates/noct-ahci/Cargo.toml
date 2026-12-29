@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+spin.workspace = true
+
 noct-cpu = { path = "../noct-cpu" }
 noct-diskman = { path = "../noct-diskman" }
 noct-interrupts = { path = "../noct-interrupts" }
@@ -13,4 +15,3 @@ noct-pci = { path = "../noct-pci" }
 noct-physmem-alloc = { path = "../noct-physmem-alloc" }
 noct-sched = { path = "../noct-sched" }
 noct-tools = { path = "../noct-tools" }
-spin = "0.12.3"

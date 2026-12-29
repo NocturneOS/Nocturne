@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+spin.workspace = true
+
 noct-logger = { path = "../noct-logger" }
-spin = "0.12.3"

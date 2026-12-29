@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-spin = "0.12.3"
-lazy_static = { version = "1.5.0", features = ["spin_no_std"] }
-bitflags = "2.10.0"
+spin.workspace = true
+lazy_static.workspace = true
+bitflags.workspace = true
 
 noct-elf = { path = "../noct-elf" }
 noct-interrupts = { path = "../noct-interrupts" }
@@ -20,4 +20,4 @@ noct-sync = { path = "../noct-sync" }
 noct-descriptor = { path = "../noct-descriptor" }
 
 [target.'cfg(any(target_arch = "x86", target_arch = "x86_64"))'.dependencies]
-x86 = "0.52.0"
+x86.workspace = true

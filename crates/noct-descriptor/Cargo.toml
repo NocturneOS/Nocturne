@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-spin = "0.12.3"
+spin.workspace = true
 
 noct-fsman = { path = "../noct-fsman" }
 noct-mem = { path = "../noct-mem" }

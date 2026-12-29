@@ -5,9 +5,9 @@ edition = "2024"
 
 [dependencies]
 unifont = "1.1.0"
-lazy_static = "1.5.0"
-bitflags = "2.11.1"
-spin = "0.12.3"
+lazy_static.workspace = true
+bitflags.workspace = true
+spin.workspace = true
 
 noct-sched = { path = "../noct-sched" }
 noct-input-dispatcher = { path = "../noct-input-dispatcher" }

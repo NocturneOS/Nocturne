@@ -9,4 +9,4 @@ noct-input = { path = "../noct-input" }
 noct-interrupts = { path = "../noct-interrupts" }
 noct-logger = { path = "../noct-logger" }
 
-x86 = "0.52.0"
+x86.workspace = true

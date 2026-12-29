@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-lazy_static = { version = "1.5.0", features = ["spin_no_std"] }
-spin = "0.12.3"
+lazy_static.workspace = true
+spin.workspace = true
 
 noct-cmdline-parser = { path = "../noct-cmdline-parser" }

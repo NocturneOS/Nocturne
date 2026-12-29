@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+x86.workspace = true
+spin.workspace = true
+
 noct-diskman = { path = "../noct-diskman" }
 noct-cpu = { path = "../noct-cpu" }
 noct-interrupts = { path = "../noct-interrupts" }
@@ -11,6 +14,3 @@ noct-logger = { path = "../noct-logger" }
 noct-mem = { path = "../noct-mem" }
 noct-ioport = { path = "../noct-ioport" }
 noct-pci = { path = "../noct-pci" }
-
-x86 = "0.52.0"
-spin = "0.12.3"

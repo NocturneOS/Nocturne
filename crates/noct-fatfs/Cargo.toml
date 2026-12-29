@@ -12,4 +12,4 @@ noct-io = { path = "../noct-io" }
 noct-logger = { path = "../noct-logger" }
 noct-time = { path = "../noct-time" }
 
-spin = "0.12.3"
+spin.workspace = true

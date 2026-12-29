@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-lazy_static = { version = "1.4.0", features = ["spin_no_std"] }
-spin = "0.12.3"
-bitflags = "2.10.0"
+lazy_static.workspace = true
+spin.workspace = true
+bitflags.workspace = true
 
 noct-diskman = { path = "../noct-diskman" }
 noct-logger = { path = "../noct-logger" }
