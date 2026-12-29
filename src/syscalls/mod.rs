@@ -96,8 +96,8 @@ const SYSCALL_HANDLERS: &[SyscallHandler] = &[
 
 #[unsafe(no_mangle)]
 pub extern "C" fn syscall_handler(regs: &mut CPURegisters) {
-    cfg_if::cfg_if! {
-        if #[cfg(target_arch = "x86")] {
+    cfg_select! {
+        target_arch = "x86" => {
             let nr = regs.eax as usize;
 
             let arg1 = regs.ebx as usize;
@@ -105,7 +105,8 @@ pub extern "C" fn syscall_handler(regs: &mut CPURegisters) {
             let arg3 = regs.edx as usize;
             let arg4 = regs.esi as usize;
             let arg5 = regs.edi as usize;
-        } else if #[cfg(target_arch = "x86_64")] {
+        }
+        target_arch = "x86_64" => {
             let nr = regs.rax as usize;
 
             let arg1 = regs.rdi as usize;
