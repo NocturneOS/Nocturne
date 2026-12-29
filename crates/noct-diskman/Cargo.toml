@@ -5,8 +5,8 @@ edition = "2024"
 
 [dependencies]
 num-derive = "0.5.1"
-num-traits = { version = "0.2.19", default-features = false }
 
+num-traits.workspace = true
 spin.workspace = true
 lazy_static.workspace = true
 

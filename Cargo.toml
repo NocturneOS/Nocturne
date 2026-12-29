@@ -49,8 +49,9 @@ resolver = "2"
 spin = "0.12.3"
 x86 = "0.52.0"
 lazy_static = { version = "1.5.0", features = ["spin_no_std"] }
-bitflags = "2.11.1"
-multiboot2 = "0.26.1"
+bitflags = "2.13.1"
+multiboot2 = "0.28.0"
+num-traits = { version = "0.2.19", default-features = false }
 
 [dependencies]
 spin.workspace = true
@@ -58,6 +59,7 @@ x86.workspace = true
 lazy_static.workspace = true
 bitflags.workspace = true
 multiboot2.workspace = true
+num-traits.workspace = true
 
 noct-acpi = { path = "crates/noct-acpi" }
 noct-apic = { path = "crates/noct-apic" }
@@ -98,7 +100,6 @@ noct-io = { path = "crates/noct-io" }
 noct-ioport = { path = "crates/noct-ioport" }
 noct-tty = { path = "crates/noct-tty" }
 noct-video = { path = "crates/noct-video" }
-num-traits = { version = "0.2.19", default-features = false }
 
 # Profiles
 
