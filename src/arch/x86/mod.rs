@@ -7,6 +7,8 @@ use core::alloc::Layout;
 
 use crate::qemu_log;
 
+#[cfg(target_arch = "x86")]
+use noct_cmdline_parser::Cmdline;
 use noct_mem::paging::PageFlags;
 use noct_spec::units::Size;
 use noct_video::{color_layout::ColorLayout, video_mode::VideoMode};
@@ -128,7 +130,8 @@ pub extern "C" fn __arch_init(multiboot_header: *const BootInformationHeader) ->
                 // SAFETY: cmdline's address is static, so can't be moved.
                 ptr.map(|x| unsafe { CStr::from_ptr(x as *const _) })
             })
-            .flatten();
+            .flatten()
+            .map(|x| Cmdline::new(x.to_str().unwrap()));
 
         info.installed_memory = Some(managed_memory_end);
 
