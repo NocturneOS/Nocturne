@@ -4,7 +4,7 @@
 extern crate alloc;
 
 use core::{
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
@@ -39,7 +39,6 @@ pub const KERNEL_THREAD_DEFAULT_STACK_SIZE: usize = 256 << 10; // 256 KB
 lazy_static! {
     static ref IS_SCHEDULER_INITIALIZED: AtomicBool = AtomicBool::default();
     static ref SCHEDULER: Mutex<Scheduler> = Mutex::new(Scheduler::new());
-    static ref GLOBAL_TID: AtomicUsize = AtomicUsize::new(0);
 }
 
 pub type SharedProcess = Arc<Process>;
@@ -71,10 +70,6 @@ unsafe extern "C" {
         next_process: *const Process,
         next_thread: *const Thread,
     );
-}
-
-fn next_tid() -> usize {
-    GLOBAL_TID.fetch_add(1, Ordering::Acquire)
 }
 
 impl Scheduler {
@@ -111,7 +106,7 @@ impl Scheduler {
             ArchitectureSpecificRegion::with_tss_stack(noct_cpu::tss::get_tss_stack_addr());
 
         let kernel_thread = Thread {
-            id: next_tid(),
+            id: thread::next_tid(),
 
             process: Arc::clone(&kernel_process),
             flags: ThreadFlags::empty(),
@@ -207,7 +202,7 @@ impl Scheduler {
             stack.stack_addr + stack.stack_size
         );
 
-        let id = next_tid();
+        let id = thread::next_tid();
         let archspec = ArchitectureSpecificRegion::new();
 
         //let kst = archspec.tss_kernel_stack.load(Ordering::Relaxed);

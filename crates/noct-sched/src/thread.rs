@@ -1,4 +1,4 @@
-use core::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize};
+use core::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
 use bitflags::bitflags;
 
@@ -11,6 +11,12 @@ bitflags! {
         const User = 1 << 0;
         const Raw = 1 << 1;
     }
+}
+
+static GLOBAL_TID: AtomicUsize = AtomicUsize::new(0);
+
+pub fn next_tid() -> usize {
+    GLOBAL_TID.fetch_add(1, Ordering::Acquire)
 }
 
 #[repr(u8)]
