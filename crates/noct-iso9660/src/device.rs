@@ -14,10 +14,8 @@ impl Device {
 
 impl iso9660_simple::Read for Device {
     fn read(&mut self, position: usize, buffer: &mut [u8]) -> Option<()> {
-        let result = noct_diskman::read_bytes(&self.disk_id, position as _, buffer)
+        noct_diskman::read_bytes(&self.disk_id, position as _, buffer)
             .map(|_| ())
-            .ok();
-
-        result
+            .ok()
     }
 }

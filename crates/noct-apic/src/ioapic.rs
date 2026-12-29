@@ -1,7 +1,4 @@
-use acpi::{
-    AcpiError,
-    sdt::madt::MadtEntry,
-};
+use acpi::{AcpiError, sdt::madt::MadtEntry};
 use noct_logger::qemu_log;
 use noct_mem::paging::PageFlags;
 
@@ -61,10 +58,9 @@ pub fn find() -> Result<IoApic, IoApicError> {
     let ioapic = madt
         .get()
         .entries()
-        .filter(|x| matches!(x, MadtEntry::IoApic(_)))
-        .map(|x| match x {
-            MadtEntry::IoApic(io) => io,
-            _ => unreachable!(),
+        .filter_map(|x| match x {
+            MadtEntry::IoApic(io) => Some(io),
+            _ => None,
         })
         .next()
         .ok_or(IoApicError::NotFound)?;
@@ -107,7 +103,7 @@ pub fn post_init(ioapic: &IoApic) -> Result<(), IoApicError> {
     for i in 1..24 {
         let isr = ioapic.read(REG_REDTBL_BASE + (i * 2));
 
-        if(isr & 0x10000) != 0 {
+        if (isr & 0x10000) != 0 {
             qemu_log!("Identity map: {i}");
 
             ioapic.write(REG_REDTBL_BASE + (i * 2), (32 + i) as _);

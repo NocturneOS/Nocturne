@@ -40,7 +40,7 @@ pub fn init() {
 
     noct_pic::disable();
 
-    let lapic = LAPIC.inner.call_once(|| Lapic::init());
+    let lapic = LAPIC.inner.call_once(Lapic::init);
 
     // Software-enable LAPIC (flag 0x100 + spurious vector 0xFF)
     lapic.write(0xF0, 0x1FF);

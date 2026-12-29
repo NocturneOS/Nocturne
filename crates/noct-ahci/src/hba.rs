@@ -294,9 +294,9 @@ const _: () = {
     assert!(offset_of!(PortMemory, fis_receive_area) == 1024);
     assert!(offset_of!(PortMemory, command_tables) == 1280);
 
-    assert!(COMMAND_LIST_ALIGNMENT % align_of::<[CommandHeader; COMMAND_LIST_ENTRY_COUNT]>() == 0);
-    assert!(FIS_AREA_ALIGNMENT % align_of::<FisReceiveArea>() == 0);
-    assert!(COMMAND_TABLE_ALIGNMENT % align_of::<CommandTable>() == 0);
-    assert!(COMMAND_LIST_ALIGNMENT % FIS_AREA_ALIGNMENT == 0);
-    assert!(FIS_AREA_ALIGNMENT % COMMAND_TABLE_ALIGNMENT == 0);
+    assert!(COMMAND_LIST_ALIGNMENT.is_multiple_of(align_of::<[CommandHeader; COMMAND_LIST_ENTRY_COUNT]>()));
+    assert!(FIS_AREA_ALIGNMENT.is_multiple_of(align_of::<FisReceiveArea>()));
+    assert!(COMMAND_TABLE_ALIGNMENT.is_multiple_of(align_of::<CommandTable>()));
+    assert!(COMMAND_LIST_ALIGNMENT.is_multiple_of(FIS_AREA_ALIGNMENT));
+    assert!(FIS_AREA_ALIGNMENT.is_multiple_of(COMMAND_TABLE_ALIGNMENT));
 };

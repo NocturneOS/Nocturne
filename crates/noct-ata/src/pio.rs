@@ -21,7 +21,7 @@ impl ATAIO for ATAPIO<'_> {
     fn read(&mut self, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
         let drv = &self.drive;
 
-        if output.len() % drv.info().sector_size() != 0 {
+        if !output.len().is_multiple_of(drv.info().sector_size()) {
             return Err(AtaIoError::InvalidBuffer);
         }
 
@@ -108,7 +108,7 @@ impl ATAIO for ATAPIO<'_> {
     fn write(&mut self, lba: u64, input: &[u8]) -> ATAIOResult<()> {
         let drv = &self.drive;
 
-        if input.len() % 512 != 0 {
+        if !input.len().is_multiple_of(512) {
             return Err(AtaIoError::InvalidBuffer);
         }
 
@@ -186,7 +186,7 @@ impl ATAIO for ATAPIO<'_> {
                 }
 
                 unsafe {
-                    outb(io.addr() + ATA_REG_COMMAND as u16, ATA_CMD_CACHE_FLUSH_EXT);
+                    outb(io.addr() + ATA_REG_COMMAND, ATA_CMD_CACHE_FLUSH_EXT);
                 }
 
                 ide_poll(io.addr()).map_err(AtaIoError::ControllerError)?;

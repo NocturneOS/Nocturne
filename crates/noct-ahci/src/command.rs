@@ -174,10 +174,10 @@ fn prepare_rw_command(
     Ok(())
 }
 
-pub(crate) fn prepare_slot<'a>(
-    state: &'a mut PortState,
+pub(crate) fn prepare_slot(
+    state: &mut PortState,
     slot: usize,
-) -> (&'a mut CommandHeader, &'a mut CommandTable) {
+) -> (&mut CommandHeader, &mut CommandTable) {
     let port_memory = unsafe { &mut *state.memory.as_mut_ptr() };
     let PortMemory {
         command_list,

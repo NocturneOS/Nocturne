@@ -243,7 +243,7 @@ pub fn read_atapi(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> AT
 }
 
 pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
-    if output.len() % drv.info().sector_size() != 0 {
+    if !output.len().is_multiple_of(drv.info().sector_size()) {
         return Err(AtaIoError::InvalidBuffer);
     }
 
@@ -342,7 +342,7 @@ pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOR
 }
 
 pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResult<()> {
-    if input.len() % drv.info().sector_size() != 0 {
+    if !input.len().is_multiple_of(drv.info().sector_size()) {
         return Err(AtaIoError::InvalidBuffer);
     }
 

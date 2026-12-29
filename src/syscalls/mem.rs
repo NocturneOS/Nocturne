@@ -9,7 +9,7 @@ pub fn sbrk(increment: usize, _: usize, _: usize, _: usize, _: usize) -> Result<
 
     let increment = increment as isize;
 
-    let mut address_space_lock = unsafe { process.address_space.pseudo_lock() };
+    let address_space_lock = unsafe { process.address_space.pseudo_lock() };
     let mut lock = process.heap.lock();
 
     let heap = lock.as_mut().expect("Heap was uninitialized!");

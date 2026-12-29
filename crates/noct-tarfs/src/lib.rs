@@ -205,7 +205,7 @@ impl noct_fsman::FilesystemInstance for TarFSInstance {
     fn close(&self, handle: &mut FileHandle) -> noct_io::Result<()> {
         self.file_handles
             .lock()
-            .retain(|&(id, _)| id as u64 != handle.file_handle);
+            .retain(|&(id, _)| id != handle.file_handle);
 
         Ok(())
     }
@@ -213,7 +213,7 @@ impl noct_fsman::FilesystemInstance for TarFSInstance {
     fn closedir(&self, handle: &mut DirectoryHandle) -> noct_io::Result<()> {
         self.directory_handles
             .lock()
-            .retain(|&(id, _)| id as u64 != handle.handle_id);
+            .retain(|&(id, _)| id != handle.handle_id);
 
         Ok(())
     }

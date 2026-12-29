@@ -93,3 +93,9 @@ impl Prdt {
         self.prdt_phys_addr.try_into().unwrap()
     }
 }
+
+impl Default for Prdt {
+    fn default() -> Self {
+        Self::new()
+    }
+}

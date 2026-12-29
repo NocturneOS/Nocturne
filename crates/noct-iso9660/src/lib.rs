@@ -95,7 +95,7 @@ impl FilesystemInstance for ISO9660FilesystemInstance {
 
         let mut inst = self.inst.lock();
 
-        let Some(entry) = iso9660_simple::helpers::get_directory_entry_by_path(&mut *inst, path)
+        let Some(entry) = iso9660_simple::helpers::get_directory_entry_by_path(&mut inst, path)
         else {
             return Err(noct_io::error::Error::NotFound);
         };
@@ -143,7 +143,7 @@ impl FilesystemInstance for ISO9660FilesystemInstance {
         let new_id = self.next_id();
         let mut inst = self.inst.lock();
 
-        let Some(entry) = iso9660_simple::helpers::get_directory_entry_by_path(&mut *inst, path)
+        let Some(entry) = iso9660_simple::helpers::get_directory_entry_by_path(&mut inst, path)
         else {
             return Err(noct_io::error::Error::NotFound);
         };
@@ -201,7 +201,7 @@ impl FilesystemInstance for ISO9660FilesystemInstance {
     fn info(&self, path: &str) -> noct_io::Result<EntityInfo> {
         let mut inst = self.inst.lock();
 
-        let Some(entry) = iso9660_simple::helpers::get_directory_entry_by_path(&mut *inst, path)
+        let Some(entry) = iso9660_simple::helpers::get_directory_entry_by_path(&mut inst, path)
         else {
             return Err(noct_io::error::Error::NotFound);
         };

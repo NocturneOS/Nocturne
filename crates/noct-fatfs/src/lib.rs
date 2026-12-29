@@ -4,10 +4,7 @@ extern crate alloc;
 
 mod handles;
 
-use core::{
-    cell::Cell,
-    ffi::{c_char, c_void},
-};
+use core::cell::Cell;
 
 use alloc::{
     boxed::Box,
@@ -152,7 +149,7 @@ impl noct_fsman::FilesystemInstance for FAT32FilesystemInstance {
     fn open(
         &self,
         path: &str,
-        mode: noct_fsman::handles::file::FileOpenMode,
+        _mode: noct_fsman::handles::file::FileOpenMode,
     ) -> noct_io::Result<noct_fsman::handles::file::FileHandle> {
         let lock = self.inst.lock();
         
