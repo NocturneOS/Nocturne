@@ -189,6 +189,8 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
     //     }
     // }
 
+    qemu_log!("{:?}", noct_sysinfo::info().kernel_cmdline);
+
     // TODO: Use kernel cmdline parameters to get root dir (or throw a panic if not present like in Linux)
     noct_sched::this_process().chdir("mem0:/");
 

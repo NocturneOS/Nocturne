@@ -14,13 +14,15 @@ use noct_video::{color_layout::ColorLayout, video_mode::VideoMode};
 use multiboot2::BootInformation;
 
 #[cfg(target_arch = "x86")]
+use core::ffi::CStr;
+
+#[cfg(target_arch = "x86")]
 use multiboot2::BootInformationHeader;
 
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub extern "C" fn __arch_init(multiboot_header: *const BootInformationHeader) -> ! {
     use crate::arch;
-    use crate::unwind;
     use crate::kmain;
     use noct_cpu::{gdt, idt, tss};
 
@@ -117,6 +119,16 @@ pub extern "C" fn __arch_init(multiboot_header: *const BootInformationHeader) ->
         qemu_log!("Memory start: {available_memory_start:x?}");
 
         let mut info = noct_sysinfo::info_mut();
+
+        info.kernel_cmdline = bootinfo
+            .command_line_tag()
+            .map(|x| {
+                let ptr = x.cmdline().ok().map(|x| x.as_ptr());
+
+                // SAFETY: cmdline's address is static, so can't be moved.
+                ptr.map(|x| unsafe { CStr::from_ptr(x as *const _) })
+            })
+            .flatten();
 
         info.installed_memory = Some(managed_memory_end);
 

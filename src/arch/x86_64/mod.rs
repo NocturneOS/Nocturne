@@ -1,3 +1,5 @@
+use core::ffi::CStr;
+
 use multiboot2::{BootInformation, BootInformationHeader};
 use noct_cpu::{gdt, idt, tss};
 use noct_mem::paging;
@@ -22,7 +24,10 @@ pub extern "C" fn __arch_init(header: *const BootInformationHeader) -> ! {
         bootinfo.boot_loader_name_tag().unwrap().name()
     );
 
-    qemu_log!("Command line: {:?}", bootinfo.command_line_tag().and_then(|x| x.cmdline().ok()));
+    qemu_log!(
+        "Command line: {:?}",
+        bootinfo.command_line_tag().and_then(|x| x.cmdline().ok())
+    );
     qemu_log!("Modules count: {:?}", bootinfo.module_tags().count());
 
     for i in bootinfo.module_tags() {
@@ -82,6 +87,16 @@ pub extern "C" fn __arch_init(header: *const BootInformationHeader) -> ! {
         let available_memory_start = bitmap_end.end.next_multiple_of(arch::get_page_size());
 
         let mut info = noct_sysinfo::info_mut();
+
+        info.kernel_cmdline = bootinfo
+            .command_line_tag()
+            .map(|x| {
+                let ptr = x.cmdline().ok().map(|x| x.as_ptr());
+
+                // SAFETY: cmdline's address is static, so can't be moved.
+                ptr.map(|x| unsafe { CStr::from_ptr(x as *const _) })
+            })
+            .flatten();
 
         info.installed_memory = Some(managed_memory_end);
 
