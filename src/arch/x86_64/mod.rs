@@ -98,7 +98,7 @@ pub extern "C" fn __arch_init(header: *const BootInformationHeader) -> ! {
                 ptr.map(|x| unsafe { CStr::from_ptr(x as *const _) })
             })
             .flatten()
-            .map(|x| Cmdline::new(&x.to_str().unwrap()));
+            .map(|x| Cmdline::new(x.to_str().unwrap()));
 
         info.installed_memory = Some(managed_memory_end);
 

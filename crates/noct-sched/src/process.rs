@@ -9,7 +9,6 @@ use lazy_static::lazy_static;
 use noct_elf::ProgramImage;
 use noct_sync::pseudosync::PseudoSync;
 use spin::Mutex;
-use alloc::ffi::CString;
 
 use crate::qemu_log;
 

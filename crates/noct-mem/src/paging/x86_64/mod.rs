@@ -119,11 +119,11 @@ pub fn pt_mut(pml4t_idx: usize, pdpt_idx: usize, pd_idx: usize) -> &'static mut 
 
 pub fn map_single_page(physical_address: usize, virtual_address: usize, flags: PageFlags) {
     debug_assert!(
-        physical_address % PAGE_SIZE == 0,
+        physical_address.is_multiple_of(PAGE_SIZE),
         "Physical address not page-aligned"
     );
     debug_assert!(
-        virtual_address % PAGE_SIZE == 0,
+        virtual_address.is_multiple_of(PAGE_SIZE),
         "Virtual address not page-aligned"
     );
 

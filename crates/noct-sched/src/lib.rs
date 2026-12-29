@@ -194,7 +194,7 @@ impl Scheduler {
             if let Some(user_stack) = user_stack_addr_bottom {
                 ThreadStack::from_raw_user_parts(user_stack, stack_size)
             } else {
-                ThreadStack::new_user(&mut addrspace, stack_size)
+                ThreadStack::new_user(addrspace, stack_size)
             }
         } else {
             ThreadStack::new(stack_size)
@@ -214,7 +214,7 @@ impl Scheduler {
 
         // Push args onto the stack.
         for i in args {
-            unsafe { stack.push(&mut addrspace, *i) };
+            unsafe { stack.push(addrspace, *i) };
         }
 
         let stack_top = stack.stack_pointer;
@@ -261,7 +261,7 @@ impl Scheduler {
 
             stack.push(addrspace, 0x202); // IF=1, IOPL=0
 
-            stack.push(addrspace, stack_top as usize); // RAX
+            stack.push(addrspace, stack_top); // RAX
             stack.push(addrspace, entry as *const () as usize); // RBX = entry
             stack.push(addrspace, 0); // RCX
             stack.push(addrspace, 0); // RDX
@@ -344,7 +344,7 @@ impl Scheduler {
 
         //qemu_log!("Strong count: {:?}", Arc::strong_count(&thread));
 
-        (*thread.process)
+        thread.process
             .thread_count
             .fetch_sub(1, Ordering::Release);
 
@@ -610,7 +610,7 @@ impl Scheduler {
 
                 // Reload ammo.
                 this.time_quantum
-                    .store(this.priority.to_ticks().into(), Ordering::Release);
+                    .store(this.priority.to_ticks(), Ordering::Release);
 
                 this.state.store(ThreadState::Ready as _, Ordering::Release);
 
@@ -927,7 +927,7 @@ pub fn get_process_handle(pid: usize) -> Option<Arc<ProcessHandle>> {
     let result = this()
         .process_table
         .get(&pid)
-        .map(|x| Arc::clone(&x.handle()));
+        .map(|x| Arc::clone(x.handle()));
 
     drop(il);
 
@@ -947,7 +947,7 @@ pub fn get_thread(tid: usize) -> Option<Arc<Thread>> {
         .thread_list
         .iter()
         .find(|x| x.id == tid)
-        .map(|x| Arc::clone(&x));
+        .map(|x| Arc::clone(x));
 
     drop(il);
 

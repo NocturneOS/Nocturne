@@ -8,8 +8,7 @@ use noct_sync::irqsafe::{IrqSafeMutex, IrqSafeMutexGuard};
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::ops::Range;
-use core::ptr::{self, NonNull};
-use spin::{Mutex, MutexGuard};
+use core::ptr::NonNull;
 
 use crate::paging::{self, PageFlags};
 
@@ -366,7 +365,7 @@ unsafe impl GlobalAlloc for ArenaAllocator {
             .inner()
             .allocate(layout)
             .map(|ptr| ptr.as_ptr())
-            .unwrap_or(ptr::null_mut());
+            .unwrap_or_default();
 
         debug_assert!(block.addr().is_multiple_of(layout.align()));
 
