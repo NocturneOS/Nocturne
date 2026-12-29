@@ -483,7 +483,6 @@ name = "noct-sched"
 version = "0.1.0"
 dependencies = [
  "bitflags 2.13.3",
- "lazy_static",
  "noct-cpu",
  "noct-descriptor",
  "noct-elf",

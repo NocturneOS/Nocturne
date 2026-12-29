@@ -5,7 +5,6 @@ use core::{
 };
 
 use alloc::{string::{String, ToString}, sync::Arc};
-use lazy_static::lazy_static;
 use noct_elf::ProgramImage;
 use noct_sync::pseudosync::PseudoSync;
 use spin::Mutex;
@@ -14,9 +13,7 @@ use crate::qemu_log;
 
 use noct_mem::{addrspace_manager::AddressSpace, paging::GlobalPagingArchitecture};
 
-lazy_static! {
-    static ref GLOBAL_PID: AtomicUsize = AtomicUsize::new(0);
-}
+static GLOBAL_PID: AtomicUsize = AtomicUsize::new(0);
 
 #[repr(C)]
 pub struct Process {

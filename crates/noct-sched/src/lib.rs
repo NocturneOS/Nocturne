@@ -13,7 +13,6 @@ use alloc::{
     sync::Arc,
     vec::Vec,
 };
-use lazy_static::lazy_static;
 use noct_spec::KERNEL_BASE;
 use noct_sync::interrupt_locker::InterruptLocker;
 use spin::{Mutex, MutexGuard};
@@ -36,10 +35,8 @@ pub mod thread;
 
 pub const KERNEL_THREAD_DEFAULT_STACK_SIZE: usize = 256 << 10; // 256 KB
 
-lazy_static! {
-    static ref IS_SCHEDULER_INITIALIZED: AtomicBool = AtomicBool::default();
-    static ref SCHEDULER: Mutex<Scheduler> = Mutex::new(Scheduler::new());
-}
+static IS_SCHEDULER_INITIALIZED: AtomicBool = AtomicBool::new(false);
+static SCHEDULER: Mutex<Scheduler> = Mutex::new(Scheduler::new());
 
 pub type SharedProcess = Arc<Process>;
 pub type SharedThread = Arc<Thread>;
