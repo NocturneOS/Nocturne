@@ -177,10 +177,12 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
 
     // The argument pointers plus the NULL terminator after argv[argc].
     let argv_slots = all_args_count + 1;
+    let envp_slots = 1;
 
     // The total memory size for the arguments, including null terminators.
     let args_memory_size = (raw_args_size
-        + argv_slots * core::mem::size_of::<usize>() // For the pointers to the arguments and the NULL terminator
+        + argv_slots * core::mem::size_of::<usize>() // For the pointers to arguments and the NULL terminator
+        + envp_slots * core::mem::size_of::<usize>() // For the pointers to environment variables and the NULL terminator
         + core::mem::size_of::<usize>() // For `char** envp`
         + core::mem::size_of::<usize>() // For `char** argv`
         + core::mem::size_of::<usize>()) // For `int argc`
