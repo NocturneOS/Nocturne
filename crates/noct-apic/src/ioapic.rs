@@ -21,6 +21,8 @@ pub struct IoApic {
     base_addr: usize,
     gsi_base: usize,
 
+    // IoApic reserves some memory that will br released only with this structure.
+    #[allow(dead_code)]
     mem_handle: noct_mem::paging::MappingContext,
 }
 

@@ -219,12 +219,6 @@ impl Process {
 
 impl Drop for Process {
     fn drop(&mut self) {
-        unsafe {
-            // drop(CString::from_raw(
-            //     self.name.load(core::sync::atomic::Ordering::Relaxed),
-            // ));
-
-            qemu_log!("PROCESS #{} DEALLOCATED!", self.id);
-        }
+        qemu_log!("PROCESS #{} DEALLOCATED!", self.id);
     }
 }

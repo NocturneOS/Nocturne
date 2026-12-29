@@ -100,9 +100,9 @@ struct DescriptorFactory {
 }
 
 impl DescriptorFactory {
-    pub fn new() -> Self {
-        Self::default()
-    }
+    // pub fn new() -> Self {
+    //     Self::default()
+    // }
 
     pub fn make(&mut self, res: ResourceDescriptor, tag: DescriptorTag) -> Descriptor {
         let next_id = self.current_id;

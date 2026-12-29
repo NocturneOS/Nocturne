@@ -188,7 +188,7 @@ impl Scheduler {
     ) -> Option<SharedThread> {
         let is_user_proc = process.id != 0;
 
-        let mut addrspace = unsafe { process.address_space.pseudo_lock() };
+        let addrspace = unsafe { process.address_space.pseudo_lock() };
 
         let mut stack = if is_user_proc {
             if let Some(user_stack) = user_stack_addr_bottom {
