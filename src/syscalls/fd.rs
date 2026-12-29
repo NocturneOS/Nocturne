@@ -160,7 +160,7 @@ pub fn write(fd: usize, data: usize, len: usize, _: usize, _: usize) -> Result<u
     // qemu_log!("write: fd {fd} -> {:?}", fd_val.res);
 
     match &mut *fd_val.write() {
-        ResourceDescriptor::Null => return Ok(0),
+        ResourceDescriptor::Null => Ok(0),
         ResourceDescriptor::TerminalOutput => {
             let text = core::str::from_utf8(slice).map_err(|_| Error::InvalidArgument)?;
 

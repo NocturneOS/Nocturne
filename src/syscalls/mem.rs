@@ -14,7 +14,7 @@ pub fn sbrk(increment: usize, _: usize, _: usize, _: usize, _: usize) -> Result<
 
     let heap = lock.as_mut().expect("Heap was uninitialized!");
 
-    let next_value = heap.sbrk(&mut address_space_lock, increment);
+    let next_value = heap.sbrk(address_space_lock, increment);
 
     match next_value {
         Ok(next_address) => {

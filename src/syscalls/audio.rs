@@ -16,8 +16,8 @@ pub fn close(id: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize,
 }
 
 pub fn manage(
-    id: usize,
-    command: usize,
+    _id: usize,
+    _command: usize,
     _command_data: usize,
     _len: usize,
     _: usize,
@@ -34,7 +34,7 @@ pub fn manage(
     Err(Error::Unimplemented)
 }
 
-pub fn read(id: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize, Error> {
+pub fn read(_id: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize, Error> {
     // let _dev = noct_audio::with_device(id, |dev| {
     //     todo!()
     // }).ok_or(Error::NotFound)?;

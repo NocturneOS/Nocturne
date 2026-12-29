@@ -45,7 +45,7 @@ pub fn run(
     let arguments = unsafe { core::slice::from_raw_parts(args, args_len) };
 
     let arguments_str = arguments
-        .into_iter()
+        .iter()
         .map(|&x| unsafe { CStr::from_ptr(x) }.to_str().unwrap())
         .collect::<Vec<_>>();
 

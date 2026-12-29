@@ -129,7 +129,8 @@ pub fn control(
             // Find the video lock.
             let handle = reslock
                 .iter()
-                .filter_map(|x| (x.tag() == DescriptorTag::Video).then(|| Arc::clone(&x.res)))
+                .filter(|&x| x.tag() == DescriptorTag::Video)
+                .map(|x| Arc::clone(&x.res))
                 .next();
 
             drop(reslock);
