@@ -30,16 +30,10 @@ pub fn run(
     _: usize,
 ) -> Result<usize, Error> {
     // XXX: Think on how to verify path.
-    let path = { crate::mem::usermem::verify_ptr::<c_char>(path_ptr).ok_or(Error::MemoryError) }?;
+    let path = crate::mem::usermem::copy_user_string(path_ptr)?;
     let args = {
         crate::mem::usermem::verify_ptr_range::<*const c_char>(arguments_ptr, args_len)
             .ok_or(Error::MemoryError)
-    }?;
-
-    let path = unsafe {
-        CStr::from_ptr(path)
-            .to_str()
-            .map_err(|_| Error::InvalidArgument)
     }?;
 
     let arguments = unsafe { core::slice::from_raw_parts(args, args_len) };
@@ -51,7 +45,7 @@ pub fn run(
 
     let _flags = ProgramRunFlags::from_bits_truncate(flags as _);
 
-    let hdl = match noct_elfloader::spawn(path, &arguments_str) {
+    let hdl = match noct_elfloader::spawn(&path, &arguments_str) {
         Ok(hdl) => Ok(hdl),
         Err(LoadError::System(e)) => Err(e as _),
         Err(LoadError::InvalidELFType | LoadError::UnsupportedArchitecture) => {

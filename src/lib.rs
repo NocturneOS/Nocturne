@@ -195,7 +195,9 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
     noct_sched::this_process().chdir("mem0:/");
 
     {
-        match noct_elfloader::spawn("mem0:/init.run", &[]) {
+        let init_name = "mem0:/init.run";
+
+        match noct_elfloader::spawn(init_name, &[init_name]) {
             Ok(handle) => {
                 qemu_log!("Started process {}", handle.pid);
 

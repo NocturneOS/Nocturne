@@ -284,6 +284,7 @@ dependencies = [
  "noct-spec",
  "noct-sync",
  "noct-tools",
+ "thiserror",
  "x86",
 ]
 
@@ -352,6 +353,7 @@ version = "0.1.0"
 dependencies = [
  "num-derive",
  "num-traits",
+ "thiserror",
 ]
 
 [[package]]
