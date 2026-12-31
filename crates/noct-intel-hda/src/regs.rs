@@ -1,7 +1,7 @@
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct HdaControllerReg(u32);
+pub struct ControllerReg(u32);
 
-impl HdaControllerReg {
+impl ControllerReg {
     pub const GCAP: Self = Self(0x00);
     pub const SSYNC: Self = Self(0x34);
     pub const DMA_LOW_POSITION_ADDR: Self = Self(0x70);

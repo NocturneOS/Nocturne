@@ -353,6 +353,9 @@ name = "noct-intel-hda"
 version = "0.1.0"
 dependencies = [
  "noct-audio",
+ "noct-cpu",
+ "noct-dma",
+ "noct-interrupts",
  "noct-ioport",
  "noct-logger",
  "noct-mem",
