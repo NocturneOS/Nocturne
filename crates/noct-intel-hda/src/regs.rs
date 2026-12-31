@@ -61,6 +61,10 @@ pub mod gctl {
     pub const UNSOLICITED_RESPONSE_ENABLE: u32 = 1 << 8;
 }
 
+pub mod gsts {
+    pub const FLUSH_STATUS: u32 = 1 << 1;
+}
+
 pub mod statests {
     pub const CODEC_MASK: u16 = 0x7FFF;
 }
