@@ -14,6 +14,7 @@ use noct_interrupts::handler::register_interrupt_handler;
 use noct_logger::qemu_log;
 use noct_mmio::MmioRegion;
 use noct_pci::device::PCIDevice;
+use noct_time::systemclock::get_uptime_millis as uptime_millis;
 
 use crate::{
     codec::MAX_CODECS,
@@ -24,6 +25,8 @@ use crate::{
 
 const CLASS: u8 = 4;
 const SUBCLASS: u8 = 3;
+
+const RESET_TIMEOUT_MS: u128 = 100;
 
 static HDA_CARD: spin::Once<HdaCard> = spin::Once::new();
 
@@ -55,7 +58,7 @@ impl HdaCard {
             qemu_log!("HDA probe error: {e:?}");
         })?;
 
-        Self::reset(&mmio);
+        Self::reset(&mmio)?;
 
         qemu_log!("HDA RESET OKAY!");
 
@@ -87,6 +90,18 @@ impl HdaCard {
 
         let corb = ring::Corb::new(&mmio)?;
         let rirb = ring::Rirb::new(&mmio)?;
+
+        qemu_log!(
+            "HDA: CORB: {} entries, WP: {}",
+            corb.entry_count(),
+            corb.write_pointer()
+        );
+        qemu_log!(
+            "HDA: RIRB: {} entries, WP: {}, RP: {}",
+            rirb.entry_count(),
+            rirb.write_pointer(),
+            rirb.read_pointer()
+        );
 
         let rintcnt = mmio.read16(ControllerReg::RINTCNT.raw());
         mmio.write16(ControllerReg::RINTCNT.raw(), rintcnt | 1);
@@ -132,20 +147,33 @@ impl HdaCard {
         Ok(this)
     }
 
-    fn reset(mmio: &MmioRegion) {
+    fn reset(mmio: &MmioRegion) -> HdaResult<()> {
         let gctl = ControllerReg::GCTL.raw();
+        let start = uptime_millis();
 
         mmio.write32(gctl, mmio.read32(gctl) & !gctl::RESET);
 
         while (mmio.read32(gctl) & gctl::RESET) != 0 {
-            core::hint::spin_loop();
+            if timed_out(start, RESET_TIMEOUT_MS) {
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
         }
+
+        let start = uptime_millis();
 
         mmio.write32(gctl, mmio.read32(gctl) | gctl::RESET);
 
         while (mmio.read32(gctl) & gctl::RESET) == 0 {
-            core::hint::spin_loop();
+            if timed_out(start, RESET_TIMEOUT_MS) {
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
         }
+
+        Ok(())
     }
 
     fn send_verb(&self, verb: u32) -> u32 {
@@ -154,7 +182,7 @@ impl HdaCard {
 }
 
 extern "C" fn irq_handler(regs: &mut CPURegisters) {
-
+    // ...
 }
 
 pub fn init() -> Result<(), Error> {
@@ -163,4 +191,9 @@ pub fn init() -> Result<(), Error> {
     HDA_CARD.call_once(|| card);
 
     Ok(())
+}
+
+#[inline]
+fn timed_out(start: u128, timeout_ms: u128) -> bool {
+    uptime_millis().saturating_sub(start) > timeout_ms
 }

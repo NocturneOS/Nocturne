@@ -3,6 +3,8 @@ pub type HdaResult<T> = Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
     NotFound,
+    Timeout,
+    InvalidRingSize,
     MmioError(noct_mmio::MmioError),
     DmaError(noct_dma::DmaError),
 }
