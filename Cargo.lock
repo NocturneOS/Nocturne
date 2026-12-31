@@ -173,6 +173,7 @@ version = "0.1.0"
 dependencies = [
  "noct-cpu",
  "noct-diskman",
+ "noct-dma",
  "noct-interrupts",
  "noct-logger",
  "noct-mem",
@@ -261,6 +262,14 @@ dependencies = [
  "num-derive",
  "num-traits",
  "spin 0.12.3",
+]
+
+[[package]]
+name = "noct-dma"
+version = "0.1.0"
+dependencies = [
+ "noct-mem",
+ "noct-physmem-alloc",
 ]
 
 [[package]]

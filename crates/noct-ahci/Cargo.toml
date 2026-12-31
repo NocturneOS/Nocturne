@@ -8,6 +8,7 @@ spin.workspace = true
 
 noct-cpu = { path = "../noct-cpu" }
 noct-diskman = { path = "../noct-diskman" }
+noct-dma = { path = "../noct-dma" }
 noct-interrupts = { path = "../noct-interrupts" }
 noct-logger = { path = "../noct-logger" }
 noct-mem = { path = "../noct-mem" }
