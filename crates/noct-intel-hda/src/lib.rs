@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod ring;
 pub mod error;
 pub mod regs;
+pub mod stream;
 pub mod verb;
 
 use noct_cpu::CPURegisters;
