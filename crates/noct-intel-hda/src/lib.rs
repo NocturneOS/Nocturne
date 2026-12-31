@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod codec;
 pub mod error;
 pub mod regs;
+pub mod ring;
 pub mod stream;
 pub mod verb;
 
