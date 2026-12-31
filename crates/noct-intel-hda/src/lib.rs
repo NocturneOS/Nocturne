@@ -9,6 +9,8 @@ pub mod ring;
 pub mod stream;
 pub mod verb;
 
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
 use noct_cpu::CPURegisters;
 use noct_interrupts::handler::register_interrupt_handler;
 use noct_logger::qemu_log;
@@ -19,7 +21,9 @@ use noct_time::systemclock::get_uptime_millis as uptime_millis;
 use crate::{
     codec::MAX_CODECS,
     error::{Error, HdaResult},
-    regs::{ControllerReg, corbctl, gcap, gctl, int, rirbctl, statests},
+    regs::{
+        ControllerReg, corbctl, gcap, gctl, int, rirbctl, rirbsts, rirbwp, statests,
+    },
     ring::{Corb, Rirb},
 };
 
@@ -36,10 +40,14 @@ pub struct HdaCard {
 
     mmio: MmioRegion,
 
-    corb: Corb,
-    rirb: Rirb,
+    corb: spin::Mutex<Corb>,
+    rirb: spin::Mutex<Rirb>,
 
     irq: u8,
+
+    response_ready: AtomicBool,
+    response: AtomicU32,
+    command_lock: spin::Mutex<()>,
 }
 
 impl HdaCard {
@@ -127,10 +135,14 @@ impl HdaCard {
             device: dev,
             mmio,
 
-            corb,
-            rirb,
+            corb: spin::Mutex::new(corb),
+            rirb: spin::Mutex::new(rirb),
 
             irq: irq as u8,
+
+            response_ready: AtomicBool::new(false),
+            response: AtomicU32::new(0),
+            command_lock: spin::Mutex::new(()),
         };
 
         {
@@ -177,13 +189,68 @@ impl HdaCard {
         Ok(())
     }
 
-    fn send_verb(&self, verb: u32) -> u32 {
-        todo!()
+    pub fn send_verb(&self, verb: u32) -> HdaResult<u32> {
+        let _command_guard = self.command_lock.lock();
+
+        self.response_ready.store(false, Ordering::Release);
+
+        let write_pointer = {
+            let mut corb = self.corb.lock();
+            corb.write_verb(verb)
+        };
+
+        self.mmio
+            .write16(ControllerReg::CORBWP.raw(), write_pointer as u16);
+
+        let start = uptime_millis();
+
+        while !self.response_ready.load(Ordering::Acquire) {
+            if timed_out(start, VERB_TIMEOUT_MS) {
+                qemu_log!("HDA: verb {verb:#x} timed out");
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
+        }
+
+        let response = self.response.load(Ordering::Acquire);
+        qemu_log!("VERB {verb:#x} got response {response:#x}");
+
+        Ok(response)
+    }
+
+    fn handle_interrupt(&self) {
+        let interrupt_status = self.mmio.read32(ControllerReg::INTSTS.raw());
+
+        if (interrupt_status & int::GLOBAL_ENABLE) == 0 {
+            return;
+        }
+
+        if (interrupt_status & int::CONTROLLER_ENABLE) != 0 {
+            let rirb_status = self.mmio.read8(ControllerReg::RIRBSTS.raw());
+
+            self.mmio
+                .write8(ControllerReg::RIRBSTS.raw(), rirb_status & rirbsts::MASK);
+
+            if (rirb_status & rirbsts::IRQ) != 0 {
+                let rirb_wp = (self.mmio.read16(ControllerReg::RIRBWP.raw())
+                    & rirbwp::POINTER_MASK) as usize;
+
+                let mut rirb = self.rirb.lock();
+
+                while let Some(response) = rirb.read_response(rirb_wp) {
+                    self.response.store(response, Ordering::Relaxed);
+                    self.response_ready.store(true, Ordering::Release);
+                }
+            }
+        }
     }
 }
 
-extern "C" fn irq_handler(regs: &mut CPURegisters) {
-    // ...
+extern "C" fn irq_handler(_regs: &mut CPURegisters) {
+    if let Some(card) = HDA_CARD.get() {
+        card.handle_interrupt();
+    }
 }
 
 pub fn init() -> Result<(), Error> {
