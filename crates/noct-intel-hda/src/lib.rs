@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-pub mod ring;
+pub mod codec;
 pub mod error;
 pub mod regs;
 pub mod stream;
@@ -15,7 +15,10 @@ use noct_mmio::MmioRegion;
 use noct_pci::device::PCIDevice;
 
 use crate::{
-    ring::{Corb, Rirb}, error::{Error, HdaResult}, regs::ControllerReg,
+    codec::MAX_CODECS,
+    error::{Error, HdaResult},
+    regs::{ControllerReg, corbctl, gcap, gctl, int, rirbctl, statests},
+    ring::{Corb, Rirb},
 };
 
 const CLASS: u8 = 4;
@@ -58,37 +61,50 @@ impl HdaCard {
         let (in_st, out_st) = {
             let data = mmio.read16(ControllerReg::GCAP.raw());
 
-            ((data >> 8) & 0b1111, (data >> 12) & 0b1111)
+            (
+                (data & gcap::INPUT_STREAMS_MASK) >> gcap::INPUT_STREAMS_SHIFT,
+                (data & gcap::OUTPUT_STREAMS_MASK) >> gcap::OUTPUT_STREAMS_SHIFT,
+            )
         };
 
         qemu_log!("Input streams count: {in_st}; Output streams count: {out_st}");
 
-        mmio.write32(0x20, 0);
+        mmio.write32(ControllerReg::INTCTL.raw(), 0);
 
         // Turn off DMA position transfer
-        mmio.write32(ControllerReg::DMA_LOW_POSITION_ADDR.raw(), 0);
-        mmio.write32(ControllerReg::DMA_HIGH_POSITION_ADDR.raw(), 0);
+        mmio.write32(ControllerReg::DPLBASE.raw(), 0);
+        mmio.write32(ControllerReg::DPUBASE.raw(), 0);
 
         // Disable synchronization
         mmio.write32(ControllerReg::SSYNC.raw(), 0);
 
         // Stop CORB and RIRB
-        mmio.write8(0x4C, 0);
-        mmio.write8(0x5C, 0);
+        mmio.write8(ControllerReg::CORBCTL.raw(), 0);
+        mmio.write8(ControllerReg::RIRBCTL.raw(), 0);
 
         // Init CORB and RIRB.
 
         let corb = ring::Corb::new(&mmio)?;
         let rirb = ring::Rirb::new(&mmio)?;
 
-        mmio.write16(0x5A, mmio.read16(0x5A) | 1);
+        let rintcnt = mmio.read16(ControllerReg::RINTCNT.raw());
+        mmio.write16(ControllerReg::RINTCNT.raw(), rintcnt | 1);
 
-        mmio.write8(0x4C, 0b11);
-        mmio.write8(0x5C, 0b11);
+        mmio.write8(
+            ControllerReg::CORBCTL.raw(),
+            corbctl::RUN | corbctl::CMEIE,
+        );
+        mmio.write8(
+            ControllerReg::RIRBCTL.raw(),
+            rirbctl::DMA_ENABLE | rirbctl::IRQ_ENABLE,
+        );
 
         register_interrupt_handler(0x20u8.wrapping_add(irq as u8), irq_handler);
 
-        mmio.write32(0x20, (1 << 30) | (1 << 31));
+        mmio.write32(
+            ControllerReg::INTCTL.raw(),
+            int::GLOBAL_ENABLE | int::CONTROLLER_ENABLE,
+        );
 
         let this = Self {
             device: dev,
@@ -101,9 +117,9 @@ impl HdaCard {
         };
 
         {
-            let codec_bitmap = this.mmio.read16(0x0E);
+            let codec_bitmap = this.mmio.read16(ControllerReg::STATESTS.raw()) & statests::CODEC_MASK;
 
-            for codec_nr in 0..16 {
+            for codec_nr in 0..MAX_CODECS {
                 if (codec_bitmap & (1 << codec_nr)) == 0 {
                     continue;
                 }
@@ -116,15 +132,17 @@ impl HdaCard {
     }
 
     fn reset(mmio: &MmioRegion) {
-        mmio.write32(0x08, mmio.read32(0x08) & !1);
+        let gctl = ControllerReg::GCTL.raw();
 
-        while (mmio.read32(0x08) & 1) != 0 {
+        mmio.write32(gctl, mmio.read32(gctl) & !gctl::RESET);
+
+        while (mmio.read32(gctl) & gctl::RESET) != 0 {
             core::hint::spin_loop();
         }
 
-        mmio.write32(0x08, mmio.read32(0x08) | 1);
+        mmio.write32(gctl, mmio.read32(gctl) | gctl::RESET);
 
-        while (mmio.read32(0x08) & 1) == 0 {
+        while (mmio.read32(gctl) & gctl::RESET) == 0 {
             core::hint::spin_loop();
         }
     }
