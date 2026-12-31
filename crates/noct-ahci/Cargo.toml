@@ -11,6 +11,7 @@ noct-diskman = { path = "../noct-diskman" }
 noct-interrupts = { path = "../noct-interrupts" }
 noct-logger = { path = "../noct-logger" }
 noct-mem = { path = "../noct-mem" }
+noct-mmio = { path = "../noct-mmio" }
 noct-pci = { path = "../noct-pci" }
 noct-physmem-alloc = { path = "../noct-physmem-alloc" }
 noct-sched = { path = "../noct-sched" }
