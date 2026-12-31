@@ -27,6 +27,7 @@ const CLASS: u8 = 4;
 const SUBCLASS: u8 = 3;
 
 const RESET_TIMEOUT_MS: u128 = 100;
+const VERB_TIMEOUT_MS: u128 = 1_000;
 
 static HDA_CARD: spin::Once<HdaCard> = spin::Once::new();
 

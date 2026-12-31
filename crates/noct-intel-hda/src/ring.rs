@@ -12,6 +12,7 @@ use crate::{
 };
 
 const RESET_TIMEOUT_MS: u128 = 100;
+const RIRB_ENTRY_SIZE: usize = 8;
 
 pub struct Corb {
     inner: DmaMemory,
@@ -79,6 +80,17 @@ impl Corb {
     pub fn write_pointer(&self) -> usize {
         self.write_pointer
     }
+
+    pub fn write_verb(&mut self, verb: u32) -> usize {
+        self.write_pointer = (self.write_pointer + 1) % self.entry_count;
+
+        let offset = self.write_pointer * core::mem::size_of::<u32>();
+        let ptr = unsafe { self.inner.as_mut_ptr().add(offset).cast::<u32>() };
+
+        unsafe { ptr.write_volatile(verb.to_le()) };
+
+        self.write_pointer
+    }
 }
 
 impl Rirb {
@@ -120,6 +132,23 @@ impl Rirb {
 
     pub fn write_pointer(&self) -> usize {
         self.write_pointer
+    }
+
+    pub fn read_response(&mut self, write_pointer: usize) -> Option<u32> {
+        self.write_pointer = write_pointer;
+
+        if self.read_pointer == self.write_pointer {
+            return None;
+        }
+
+        self.read_pointer = (self.read_pointer + 1) % self.entry_count;
+
+        let offset = self.read_pointer * RIRB_ENTRY_SIZE;
+        let ptr = unsafe { self.inner.as_ptr().add(offset).cast::<u32>() };
+
+        let response = unsafe { ptr.read_volatile() };
+
+        Some(u32::from_le(response))
     }
 }
 
