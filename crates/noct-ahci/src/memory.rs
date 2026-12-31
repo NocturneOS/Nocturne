@@ -1,13 +1,10 @@
 //! DMA memory and PRDT helpers.
 
 use core::{
-    alloc::Layout,
     mem::{offset_of, size_of},
-    ptr::NonNull,
 };
 
 use noct_dma::{DmaError, DmaMemory};
-use noct_mem::paging::PageFlags;
 
 use crate::hba::{
     COMMAND_LIST_ENTRY_COUNT, COMMAND_TABLE_PRDT_ENTRY_COUNT, CommandHeader, CommandTable,
