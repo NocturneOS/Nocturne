@@ -116,3 +116,11 @@ pub mod ringsize {
     pub const SELECT_256_ENTRIES: u8 = 2;
 }
 
+pub const STREAM_DESCRIPTOR_BASE: usize = 0x80;
+pub const STREAM_DESCRIPTOR_STRIDE: usize = 0x20;
+
+pub const INPUT_STREAM_BASE_INDEX: usize = 0;
+pub const OUTPUT_STREAM_BASE_INDEX: usize = 4;
+pub const INPUT_STREAM_COUNT: usize = 4;
+pub const OUTPUT_STREAM_COUNT: usize = 4;
+
