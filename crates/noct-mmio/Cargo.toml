@@ -1,0 +1,8 @@
+[package]
+name = "noct-mmio"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+noct-mem = { path = "../noct-mem" }
+noct-tools = { path = "../noct-tools" }
