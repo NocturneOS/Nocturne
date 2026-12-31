@@ -42,7 +42,7 @@ members = [
     "crates/noct-ioport",
     "crates/noct-acpi", "crates/noct-cmdline-parser", "crates/noct-ata",
     "crates/noct-audio"
-, "crates/noct-ac97", "crates/noct-apic", "crates/noct-pic", "crates/noct-net", "crates/noct-ahci"]
+, "crates/noct-ac97", "crates/noct-apic", "crates/noct-pic", "crates/noct-net", "crates/noct-ahci", "crates/noct-intel-hda", "crates/noct-mmio"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -80,6 +80,7 @@ noct-descriptor = { path = "crates/noct-descriptor" }
 noct-mem = { path = "crates/noct-mem" }
 noct-input = { path = "crates/noct-input" }
 noct-input-dispatcher = { path = "crates/noct-input-dispatcher" }
+noct-intel-hda = { path = "crates/noct-intel-hda" }
 noct-interrupts = { path = "crates/noct-interrupts" }
 noct-iso9660 = { path = "crates/noct-iso9660" }
 noct-logger = { path = "crates/noct-logger" }

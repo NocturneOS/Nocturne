@@ -176,6 +176,7 @@ dependencies = [
  "noct-interrupts",
  "noct-logger",
  "noct-mem",
+ "noct-mmio",
  "noct-pci",
  "noct-physmem-alloc",
  "noct-sched",
@@ -339,6 +340,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "noct-intel-hda"
+version = "0.1.0"
+dependencies = [
+ "noct-audio",
+ "noct-ioport",
+ "noct-logger",
+ "noct-mem",
+ "noct-mmio",
+ "noct-pci",
+ "noct-sched",
+ "noct-time",
+ "spin 0.12.3",
+]
+
+[[package]]
 name = "noct-interrupts"
 version = "0.1.0"
 dependencies = [
@@ -412,6 +428,14 @@ dependencies = [
  "noct-diskman",
  "noct-logger",
  "noct-mem",
+]
+
+[[package]]
+name = "noct-mmio"
+version = "0.1.0"
+dependencies = [
+ "noct-mem",
+ "noct-tools",
 ]
 
 [[package]]
@@ -596,6 +620,7 @@ dependencies = [
  "noct-fsman",
  "noct-input",
  "noct-input-dispatcher",
+ "noct-intel-hda",
  "noct-interrupts",
  "noct-io",
  "noct-ioport",

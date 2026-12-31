@@ -1,0 +1,16 @@
+[package]
+name = "noct-intel-hda"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+spin.workspace = true
+
+noct-audio = { path = "../noct-audio" }
+noct-ioport = { path = "../noct-ioport" }
+noct-logger = { path = "../noct-logger" }
+noct-mem = { path = "../noct-mem" }
+noct-pci = { path = "../noct-pci" }
+noct-sched = { path = "../noct-sched" }
+noct-time = { path = "../noct-time" }
+noct-mmio = { path = "../noct-mmio" }
