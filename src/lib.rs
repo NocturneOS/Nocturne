@@ -1,12 +1,11 @@
 #![no_std]
-
 #![feature(get_disjoint_mut_helpers)]
 #![feature(core_io)]
 
 use core::panic::PanicInfo;
 
 use alloc::boxed::Box;
-use multiboot2::{BootInformation};
+use multiboot2::BootInformation;
 use noct_elfloader::LoadError;
 use noct_io::error::Error;
 use noct_logger::qemu_log;
@@ -100,7 +99,11 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
     noct_ps2::init();
 
     noct_ata::init();
-    noct_ahci::init().inspect_err(|e| { qemu_log!("Failed to init AHCI: {e:?}"); }).ok();
+    noct_ahci::init()
+        .inspect_err(|e| {
+            qemu_log!("Failed to init AHCI: {e:?}");
+        })
+        .ok();
 
     noct_audio::init();
 
@@ -164,7 +167,7 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
         // Keyboard IRQs only enqueue raw events.
         // This thread is responsible for locking process resources and waking readers.
         noct_input_dispatcher::init();
-        
+
         qemu_log!("TTY initialized with {} rows and {} columns", rows, cols);
 
         tty_println!("\x1b[33mNocturneOS {}\x1b[0m", env!("CARGO_PKG_VERSION"));
@@ -191,13 +194,28 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
 
     qemu_log!("{:?}", noct_sysinfo::info().kernel_cmdline);
 
-    // TODO: Use kernel cmdline parameters to get root dir (or throw a panic if not present like in Linux)
-    noct_sched::this_process().chdir("mem0:/");
+    {
+        let root_dir = noct_sysinfo::info()
+            .kernel_cmdline
+            .clone()
+            .unwrap()
+            .find("root")
+            .flatten()
+            .unwrap_or("mem0:/");
+
+        noct_sched::this_process().chdir(root_dir);
+    }
 
     {
-        let init_name = "mem0:/init.run";
+        let init_bin = noct_sysinfo::info()
+            .kernel_cmdline
+            .clone()
+            .unwrap()
+            .find("exec")
+            .flatten()
+            .expect("The `exec` kernel parameter is missing or invalid - it's required for init!");
 
-        match noct_elfloader::spawn(init_name, &[init_name]) {
+        match noct_elfloader::spawn(init_bin, &[init_bin]) {
             Ok(handle) => {
                 qemu_log!("Started process {}", handle.pid);
 
@@ -205,11 +223,13 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
 
                 qemu_log!("Process exited with code: {code:?}");
                 qemu_log!("icode = {:?}", code.map(|x| x as isize));
-                
+
                 tty_println!("Process exited: {:?}", code.map(|x| x as isize).unwrap());
             }
-            Err(LoadError::System(Error::NotFound)) => {
-                tty_println!("\x1b[31mError: `mem0:/init.run` not found. Cannot run initialization process. Please put the init.run executable binary to the ramdisk and rebuild the system.");
+            Err(e @ LoadError::System(Error::NotFound)) => {
+                tty_println!(
+                    "\x1b[31mThe `exec` kernel parameter is invalid - it's required for init!. Error: {e:?}"
+                );
                 tty_println!("System halted.");
             }
             Err(e) => {
