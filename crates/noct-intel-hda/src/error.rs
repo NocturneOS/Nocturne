@@ -6,6 +6,7 @@ pub enum Error {
     Timeout,
     InvalidRingSize,
     StreamError(u8),
+    UnsupportedRate,
     MmioError(noct_mmio::MmioError),
     DmaError(noct_dma::DmaError),
 }

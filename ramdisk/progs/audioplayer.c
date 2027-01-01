@@ -11,7 +11,7 @@ int main(int argc, char **argv) {
   }*/
 
   // char *filename = argv[1];
-  char *filename = "ata0:/test_audio.wav";
+  char *filename = "ata0:/test_audio_48k.wav";
 
   FILE *fp = fopen(filename, "rb");
 
@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
 
   fread(buffer, 1, sz, fp);
 
-  const int BLOCK_SIZE = 16 << 10;
+  const int BLOCK_SIZE = 48 << 10;
 
   {
     _syscall1(SYS_AUDIO_OPEN, 0);
