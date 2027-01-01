@@ -13,5 +13,5 @@ noct-logger = { path = "../noct-logger" }
 noct-mem = { path = "../noct-mem" }
 noct-pci = { path = "../noct-pci" }
 noct-physmem-alloc = { path = "../noct-physmem-alloc" }
-noct-sched = { path = "../noct-sched" }
+noct-time = { path = "../noct-time" }
 noct-tools = { path = "../noct-tools" }

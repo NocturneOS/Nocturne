@@ -72,41 +72,34 @@ impl Port {
 
         command = PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
 
-        // If device is not spun up uet, do it.
+        // If device is not spun up yet, do it.
         if !command.spin_up_device() {
-            // Clear error reg
-            write_register(mmio, index, port_registers::REG_SATA_ERROR, 0xFFFF_FFFF);
-
-            // TODO: Replace `sleep_ms` with checks
-            sleep_ms(10);
+            clear_sata_error(mmio, index);
 
             write_register(mmio, index, port_registers::REG_SATA_CONTROL, 0);
-
-            // TODO: Replace `sleep_ms` with checks
-            sleep_ms(10);
 
             command =
                 PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
             command.set_spin_up_device(true);
             write_register(mmio, index, port_registers::REG_COMMAND, command.raw());
 
-            // TODO: Replace `sleep_ms` with checks
-            sleep_ms(20);
+            let _ = wait_until(LINK_TIMEOUT_MS, || {
+                SataStatus::from_raw(read_register(mmio, index, port_registers::REG_SATA_STATUS))
+                    .is_device_attached()
+            });
         }
 
-        // Clear error reg
-        write_register(mmio, index, port_registers::REG_SATA_ERROR, 0xFFFF_FFFF);
-
-        // TODO: Replace `sleep_ms` with checks
-        sleep_ms(10);
+        clear_sata_error(mmio, index);
 
         // Enable FIS receiving
         command = PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
         command.set_fis_receive_enabled(true);
         write_register(mmio, index, port_registers::REG_COMMAND, command.raw());
 
-        // TODO: Replace `sleep_ms` with checks
-        sleep_ms(10);
+        let _ = wait_until(LINK_TIMEOUT_MS, || {
+            PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND))
+                .fis_receive_running()
+        });
 
         // Enable link
         command = PortCommand::from_raw(read_register(mmio, index, port_registers::REG_COMMAND));
@@ -276,7 +269,29 @@ pub(crate) fn write_register(mmio: &MmioRegion, index: usize, register: usize, v
     mmio.write32(register_offset(index, register), value);
 }
 
-#[inline]
-fn sleep_ms(milliseconds: u64) {
-    noct_sched::sleep(core::time::Duration::from_millis(milliseconds));
+const REGISTER_TIMEOUT_MS: u128 = 10;
+const LINK_TIMEOUT_MS: u128 = 100;
+
+fn wait_until(timeout_ms: u128, mut condition: impl FnMut() -> bool) -> bool {
+    let start = noct_time::systemclock::get_uptime_millis();
+
+    loop {
+        if condition() {
+            return true;
+        }
+
+        if noct_time::systemclock::get_uptime_millis().saturating_sub(start) >= timeout_ms {
+            return false;
+        }
+
+        core::hint::spin_loop();
+    }
+}
+
+fn clear_sata_error(mmio: &MmioRegion, index: usize) {
+    write_register(mmio, index, port_registers::REG_SATA_ERROR, 0xFFFF_FFFF);
+
+    let _ = wait_until(REGISTER_TIMEOUT_MS, || {
+        read_register(mmio, index, port_registers::REG_SATA_ERROR) == 0
+    });
 }
