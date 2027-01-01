@@ -9,6 +9,7 @@ pub mod ring;
 pub mod stream;
 pub mod verb;
 
+use alloc::{vec, vec::Vec};
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use noct_cpu::CPURegisters;
@@ -19,11 +20,14 @@ use noct_pci::device::PCIDevice;
 use noct_time::systemclock::get_uptime_millis as uptime_millis;
 
 use crate::{
-    codec::MAX_CODECS,
+    codec::{
+        AudioWidgetCapabilities, ChildNodeList, ConfigurationDefault, ConverterStreamChannel,
+        FunctionGroupType, MAX_CODECS, StreamFormat, WidgetType, pin_control,
+    },
     error::{Error, HdaResult},
     regs::{ControllerReg, corbctl, gcap, gctl, int, rirbctl, rirbsts, rirbwp, statests},
     ring::{Corb, Rirb},
-    verb::{Parameter, get_parameter, verb_12},
+    verb::{Parameter, Verb4, Verb12, get_parameter, verb_12, verb_4},
 };
 
 const CLASS: u8 = 4;
@@ -32,7 +36,27 @@ const SUBCLASS: u8 = 3;
 const RESET_TIMEOUT_MS: u128 = 100;
 const VERB_TIMEOUT_MS: u128 = 1_000;
 
+const PLAYBACK_STREAM_ID: u8 = 1;
+
+// 48 kHz, 16-bit, stereo PCM.
+const DEFAULT_STREAM_FORMAT: StreamFormat = StreamFormat((2 - 1) | (1 << 4));
+
 static HDA_CARD: spin::Once<HdaCard> = spin::Once::new();
+
+#[derive(Clone, Debug)]
+pub struct OutputPath {
+    pub codec: u8,
+    pub pin: u8,
+    pub dac: u8,
+    pub stream_id: u8,
+    /// Widget node IDs from the DAC to the pin, inclusive.
+    pub nodes: Vec<u8>,
+}
+
+struct WidgetInfo {
+    node_id: u8,
+    caps: AudioWidgetCapabilities,
+}
 
 pub struct HdaCard {
     device: PCIDevice,
@@ -205,21 +229,23 @@ impl HdaCard {
 
     fn find_afg(&self, codec_nr: u8) -> HdaResult<()> {
         // Get start NID and node count (NID = 0x00 is root).
-        let result = self.send_verb(get_parameter(codec_nr as _, 0x00, Parameter::NodeCount))?;
+        let result = self.send_verb(get_parameter(codec_nr, 0x00, Parameter::NodeCount))?;
+        let children = ChildNodeList::from_response(result);
 
-        let node_count = (result & 0xff) as u8;
-        let start_nid = ((result >> 16) & 0xff) as u8;
+        qemu_log!(
+            "Start NID: {}; Node count: {};",
+            children.first_node,
+            children.node_count
+        );
 
-        qemu_log!("Start NID: {start_nid}; Node count: {node_count};");
-
-        for node_id in start_nid..(start_nid + node_count) {
+        for node_id in children.nodes() {
             let fgt = self.send_verb(get_parameter(
-                codec_nr as _,
+                codec_nr,
                 node_id,
                 Parameter::FunctionType,
             ))?;
 
-            if (fgt & 0x01) != 0 {
+            if FunctionGroupType::from_raw(fgt).is_some_and(FunctionGroupType::is_audio) {
                 self.init_afg(codec_nr, node_id)?;
             }
         }
