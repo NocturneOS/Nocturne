@@ -21,10 +21,9 @@ use noct_time::systemclock::get_uptime_millis as uptime_millis;
 use crate::{
     codec::MAX_CODECS,
     error::{Error, HdaResult},
-    regs::{
-        ControllerReg, corbctl, gcap, gctl, int, rirbctl, rirbsts, rirbwp, statests,
-    },
+    regs::{ControllerReg, corbctl, gcap, gctl, int, rirbctl, rirbsts, rirbwp, statests},
     ring::{Corb, Rirb},
+    verb::{Parameter, get_parameter, verb_12},
 };
 
 const CLASS: u8 = 4;
@@ -115,10 +114,7 @@ impl HdaCard {
         let rintcnt = mmio.read16(ControllerReg::RINTCNT.raw());
         mmio.write16(ControllerReg::RINTCNT.raw(), rintcnt | 1);
 
-        mmio.write8(
-            ControllerReg::CORBCTL.raw(),
-            corbctl::RUN | corbctl::CMEIE,
-        );
+        mmio.write8(ControllerReg::CORBCTL.raw(), corbctl::RUN | corbctl::CMEIE);
         mmio.write8(
             ControllerReg::RIRBCTL.raw(),
             rirbctl::DMA_ENABLE | rirbctl::IRQ_ENABLE,
@@ -144,18 +140,6 @@ impl HdaCard {
             response: AtomicU32::new(0),
             command_lock: spin::Mutex::new(()),
         };
-
-        {
-            let codec_bitmap = this.mmio.read16(ControllerReg::STATESTS.raw()) & statests::CODEC_MASK;
-
-            for codec_nr in 0..MAX_CODECS {
-                if (codec_bitmap & (1 << codec_nr)) == 0 {
-                    continue;
-                }
-
-                qemu_log!("Codec: {codec_nr} available!");
-            }
-        }
 
         Ok(this)
     }
@@ -219,6 +203,76 @@ impl HdaCard {
         Ok(response)
     }
 
+    fn find_afg(&self, codec_nr: u8) -> HdaResult<()> {
+        // Get start NID and node count (NID = 0x00 is root).
+        let result = self.send_verb(get_parameter(codec_nr as _, 0x00, Parameter::NodeCount))?;
+
+        let node_count = (result & 0xff) as u8;
+        let start_nid = ((result >> 16) & 0xff) as u8;
+
+        qemu_log!("Start NID: {start_nid}; Node count: {node_count};");
+
+        for node_id in start_nid..(start_nid + node_count) {
+            let fgt = self.send_verb(get_parameter(
+                codec_nr as _,
+                node_id,
+                Parameter::FunctionType,
+            ))?;
+
+            if (fgt & 0x01) != 0 {
+                self.init_afg(codec_nr, node_id)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn init_afg(&self, codec_nr: u8, node_id: u8) -> HdaResult<()> {
+        // Power up
+        self.send_verb(verb_12(
+            codec_nr,
+            node_id,
+            verb::Verb12::SetPowerState,
+            0x00,
+        ))?;
+
+        let nodes = self.send_verb(get_parameter(codec_nr, node_id, Parameter::NodeCount))?;
+
+        let node_count = (nodes & 0xff) as u8;
+        let start_nid = ((nodes >> 16) & 0xff) as u8;
+
+        for sub_node_id in start_nid..(start_nid + node_count) {
+            let caps = self.send_verb(get_parameter(
+                codec_nr,
+                sub_node_id,
+                Parameter::AudioWidgetCapabilities,
+            ))?;
+
+            let caps = (caps >> 20) & 0b1111;
+
+            match caps {
+                0 => {
+                    qemu_log!("Audio output: Codec {codec_nr}; Node ID: {sub_node_id};");
+                },
+                1 => {
+                    qemu_log!("Audio input: Codec {codec_nr}; Node ID: {sub_node_id};");
+                },
+                2 => {
+                    qemu_log!("Audio mixer: Codec {codec_nr}; Node ID: {sub_node_id};");
+                },
+                3 => {
+                    qemu_log!("Audio selector: Codec {codec_nr}; Node ID: {sub_node_id};");
+                },
+                4 => {
+                    qemu_log!("Pin Complex: Codec {codec_nr}; Node ID: {sub_node_id};");
+                },
+                _ => {}
+            }
+        }
+
+        Ok(())
+    }
+
     fn handle_interrupt(&self) {
         let interrupt_status = self.mmio.read32(ControllerReg::INTSTS.raw());
 
@@ -233,8 +287,8 @@ impl HdaCard {
                 .write8(ControllerReg::RIRBSTS.raw(), rirb_status & rirbsts::MASK);
 
             if (rirb_status & rirbsts::IRQ) != 0 {
-                let rirb_wp = (self.mmio.read16(ControllerReg::RIRBWP.raw())
-                    & rirbwp::POINTER_MASK) as usize;
+                let rirb_wp =
+                    (self.mmio.read16(ControllerReg::RIRBWP.raw()) & rirbwp::POINTER_MASK) as usize;
 
                 let mut rirb = self.rirb.lock();
 
@@ -255,8 +309,19 @@ extern "C" fn irq_handler(_regs: &mut CPURegisters) {
 
 pub fn init() -> Result<(), Error> {
     let card = HdaCard::probe()?;
+    let card = HDA_CARD.call_once(|| card);
 
-    HDA_CARD.call_once(|| card);
+    let codec_bitmap = card.mmio.read16(ControllerReg::STATESTS.raw()) & statests::CODEC_MASK;
+
+    for codec_nr in 0..MAX_CODECS {
+        if (codec_bitmap & (1 << codec_nr)) == 0 {
+            continue;
+        }
+
+        qemu_log!("Codec: #{codec_nr} available!");
+
+        card.find_afg(codec_nr as u8)?;
+    }
 
     Ok(())
 }
