@@ -11,7 +11,7 @@ use noct_diskman::{
 use noct_logger::qemu_log;
 
 use crate::{
-    atapi::{self},
+    atapi,
     controller::Controller,
     device,
     error::AhciError,
@@ -148,7 +148,7 @@ impl Drive for AhciDrive {
                 }
 
                 atapi::load(self.controller, self.port).map_err(|_| DiskManError::ControlError)
-            },
+            }
         }
     }
 }

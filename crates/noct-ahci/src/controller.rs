@@ -151,7 +151,7 @@ impl Controller {
 
         let mut ports: [Option<Port>; PORT_COUNT] = [const { None }; PORT_COUNT];
 
-        for index in 0..PORT_COUNT {
+        for (index, port_slot) in ports.iter_mut().enumerate() {
             if implemented_ports & (1u32 << index) == 0 {
                 continue;
             }
@@ -182,7 +182,7 @@ impl Controller {
                         }
                     }
 
-                    ports[index] = Some(port);
+                    *port_slot = Some(port);
                 }
                 None => {
                     qemu_log!("\tNo drive attached to port");
@@ -219,7 +219,6 @@ impl Controller {
         self.ports.iter().filter_map(Option::as_ref)
     }
 
-    #[allow(dead_code)]
     pub(crate) fn mmio(&self) -> &MmioRegion {
         &self.mmio
     }

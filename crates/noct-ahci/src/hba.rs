@@ -165,7 +165,7 @@ impl PrdtEntryData {
     ///
     /// The hardware stores the byte count minus one in a 22-bit field.
     pub fn set_byte_count(&mut self, byte_count: u32) {
-        assert!(byte_count >= 1 && byte_count <= PRDT_MAX_BYTE_COUNT);
+        assert!((1..=PRDT_MAX_BYTE_COUNT).contains(&byte_count));
 
         self.0 = (self.0 & !Self::BYTE_COUNT_MASK) | ((byte_count - 1) & Self::BYTE_COUNT_MASK);
     }
@@ -294,7 +294,10 @@ const _: () = {
     assert!(offset_of!(PortMemory, fis_receive_area) == 1024);
     assert!(offset_of!(PortMemory, command_tables) == 1280);
 
-    assert!(COMMAND_LIST_ALIGNMENT.is_multiple_of(align_of::<[CommandHeader; COMMAND_LIST_ENTRY_COUNT]>()));
+    assert!(
+        COMMAND_LIST_ALIGNMENT
+            .is_multiple_of(align_of::<[CommandHeader; COMMAND_LIST_ENTRY_COUNT]>())
+    );
     assert!(FIS_AREA_ALIGNMENT.is_multiple_of(align_of::<FisReceiveArea>()));
     assert!(COMMAND_TABLE_ALIGNMENT.is_multiple_of(align_of::<CommandTable>()));
     assert!(COMMAND_LIST_ALIGNMENT.is_multiple_of(FIS_AREA_ALIGNMENT));
