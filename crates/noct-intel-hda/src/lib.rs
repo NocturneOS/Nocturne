@@ -71,6 +71,8 @@ pub struct HdaCard {
     response_ready: AtomicBool,
     response: AtomicU32,
     command_lock: spin::Mutex<()>,
+
+    output_paths: spin::Mutex<Vec<OutputPath>>,
 }
 
 impl HdaCard {
@@ -163,6 +165,8 @@ impl HdaCard {
             response_ready: AtomicBool::new(false),
             response: AtomicU32::new(0),
             command_lock: spin::Mutex::new(()),
+
+            output_paths: spin::Mutex::new(Vec::new()),
         };
 
         Ok(this)
