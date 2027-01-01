@@ -84,6 +84,36 @@ impl OutputStream {
 
         // ...
 
+        stream.fill_bdls(BDLS_COUNT - 1)?;
+
         Ok(stream)
+    }
+    fn fill_bdls(&self, last: usize) -> HdaResult<()> {
+        for index in 0..BDLS_COUNT {
+            let address = self
+                .buffer
+                .physical_at(index * BDL_ENTRY_SIZE)
+                .ok_or(Error::DmaError(DmaError::OutOfBounds))? as u64;
+
+            let flags = if index == last {
+                BdlEntry::FLAG_IOC | BdlEntry::FLAG_BUP
+            } else {
+                0
+            };
+
+            self.write_bdl_entry(
+                index,
+                BdlEntry::new(address, BDL_ENTRY_SIZE as u32, flags),
+            );
+        }
+
+        Ok(())
+    }
+
+    fn write_bdl_entry(&self, index: usize, entry: BdlEntry) {
+        let offset = index * BdlEntry::SIZE;
+        let ptr = unsafe { self.bdl.as_ptr().add(offset).cast::<BdlEntry>() as *mut BdlEntry };
+
+        unsafe { ptr.write_volatile(entry) };
     }
     }
