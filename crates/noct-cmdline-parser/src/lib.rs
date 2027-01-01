@@ -32,6 +32,12 @@ impl<'cmd> Cmdline<'cmd> {
             position: AtomicUsize::new(0),
         }
     }
+
+    pub fn find(self, key: &str) -> Option<Option<&'cmd str>> {
+        self.into_iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v)
+    }
 }
 
 pub struct CmdlineParser<'cmd> {

@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 noct-fsman = { path = "../noct-fsman" }
 noct-io = { path = "../noct-io" }
+noct-sched = { path = "../noct-sched" }

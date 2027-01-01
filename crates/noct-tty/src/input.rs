@@ -3,8 +3,10 @@ use core::sync::atomic::{
     Ordering::{Acquire, Release},
 };
 
+use alloc::{collections::VecDeque, vec::Vec};
 use lazy_static::lazy_static;
 use noct_input_dispatcher::{EventQueue, InputSink, event::InputEvent};
+use noct_logger::qemu_log;
 use spin::Mutex;
 
 const SCANCODE_TRANSLATION_TABLE: &[u8] = &[
@@ -42,6 +44,7 @@ lazy_static! {
     /// IRQ handler.
     /// Since the TTY is a global thing, making it static is okay.
     static ref TTY_QUEUE: Mutex<EventQueue> = Mutex::new(EventQueue::new());
+    static ref TTY_BUFFER: Mutex<VecDeque<u8>> = Mutex::new(VecDeque::new());
 }
 
 struct TtyInputSink;
@@ -61,21 +64,29 @@ pub fn init() {
     noct_input_dispatcher::register_sink(&TTY_SINK);
 }
 
-/// Returns the next translated character, or `None` when no character is
+/// Returns the next translated character (max 4 bytes) and the length of the character, or `None` when no character is
 /// currently available.
 pub fn try_read_char() -> Option<u8> {
+    let ch = TTY_BUFFER.lock().pop_front();
+
+    if let Some(ch) = ch {
+        // qemu_log!("Pushing: {:?}", char::from(ch));
+        return Some(ch);
+    }
+
     let mut queue = TTY_QUEUE.lock();
 
     loop {
         let event = queue.get_raw()?;
 
-        if let Some(character) = translate(event) {
-            return Some(character);
+        if let Some((character, len)) = translate(event) {
+            TTY_BUFFER.lock().extend(&character[..len]);
+            return try_read_char();
         }
     }
 }
 
-fn translate(event: InputEvent) -> Option<u8> {
+fn translate(event: InputEvent) -> Option<([u8; 4], usize)> {
     let InputEvent::Key { code, pressed } = event else {
         return None;
     };
@@ -98,6 +109,22 @@ fn translate(event: InputEvent) -> Option<u8> {
             }
 
             None
+        }
+        // Arrow Up
+        0x48 if pressed => {
+            Some(([0x1b, b'[', b'A', 0], 3))
+        }
+        // Arrow Down
+        0x50 if pressed => {
+            Some(([0x1b, b'[', b'B', 0], 3))
+        }
+        // Arrow Left
+        0x4b if pressed => {
+            Some(([0x1b, b'[', b'C', 0], 3))
+        }
+        // Arrow Right
+        0x4d if pressed => {
+            Some(([0x1b, b'[', b'D', 0], 3))
         }
         key if pressed => {
             let state = InputState::from_bits_truncate(TTY_INPUT_STATE.load(Acquire));
@@ -126,7 +153,7 @@ fn translate(event: InputEvent) -> Option<u8> {
                 };
             }
 
-            Some(character)
+            Some(([character, 0, 0, 0], 1))
         }
         _ => None,
     }
