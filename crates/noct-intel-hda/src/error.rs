@@ -5,6 +5,7 @@ pub enum Error {
     NotFound,
     Timeout,
     InvalidRingSize,
+    StreamError(u8),
     MmioError(noct_mmio::MmioError),
     DmaError(noct_dma::DmaError),
 }
