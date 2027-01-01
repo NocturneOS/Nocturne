@@ -1,4 +1,16 @@
-use crate::regs;
+use core::sync::atomic::{Ordering, fence};
+
+use noct_dma::{DmaError, DmaMemory};
+use noct_logger::qemu_log;
+use noct_mmio::MmioRegion;
+use noct_time::systemclock::get_uptime_millis as uptime_millis;
+
+use crate::{
+    codec::StreamFormat,
+    error::{Error, HdaResult},
+    regs::{StreamReg, sd_ctl, sd_sts},
+    timed_out,
+};
 
 // https://wiki.osdev.org/Intel_High_Definition_Audio (Create Buffer Descriptor List section)
 
@@ -31,3 +43,21 @@ impl BdlEntry {
 
 pub const MAX_BDL_ENTRIES: usize = 256;
 pub const BDL_ALIGNMENT: usize = 1024;
+
+const BDLS_COUNT: usize = 32;
+pub const AUDIO_BUFFER_SIZE: usize = 128 * 1024;
+const BDL_ENTRY_SIZE: usize = AUDIO_BUFFER_SIZE / BDLS_COUNT;
+
+const STREAM_RESET_TIMEOUT_MS: u128 = 100;
+const PLAYBACK_EXTRA_TIMEOUT_MS: u128 = 1_000;
+const SAMPLE_RATE: u64 = 48_000;
+const BYTES_PER_FRAME: u64 = 4;
+
+pub struct OutputStream {
+    descriptor_index: usize,
+    stream_id: u8,
+    format: StreamFormat,
+    bdl: DmaMemory,
+    buffer: DmaMemory,
+}
+

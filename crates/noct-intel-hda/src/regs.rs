@@ -126,3 +126,47 @@ pub const OUTPUT_STREAM_BASE_INDEX: usize = 4;
 pub const INPUT_STREAM_COUNT: usize = 4;
 pub const OUTPUT_STREAM_COUNT: usize = 4;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamReg(u16);
+
+impl StreamReg {
+    pub const CTL: Self = Self(0x00);
+    pub const CTL_3B: Self = Self(0x02);
+    pub const STS: Self = Self(0x03);
+    pub const LPIB: Self = Self(0x04);
+    pub const CBL: Self = Self(0x08);
+    pub const LVI: Self = Self(0x0C);
+    pub const FIFOW: Self = Self(0x0E);
+    pub const FIFOSIZE: Self = Self(0x10);
+    pub const FORMAT: Self = Self(0x12);
+    pub const FIFOL: Self = Self(0x14);
+    pub const BDLPL: Self = Self(0x18);
+    pub const BDLPU: Self = Self(0x1C);
+
+    pub const fn raw(self) -> usize {
+        self.0 as usize
+    }
+
+    pub const fn offset(self, stream_index: usize) -> usize {
+        STREAM_DESCRIPTOR_BASE + stream_index * STREAM_DESCRIPTOR_STRIDE + self.raw()
+    }
+}
+
+pub mod sd_ctl {
+    pub const STREAM_RESET: u32 = 0x01;
+    pub const DMA_START: u32 = 0x02;
+    pub const STRIPE_SHIFT: u32 = 16;
+    pub const STRIPE_MASK: u32 = 0x3 << STRIPE_SHIFT;
+    pub const TRAFFIC_PRIORITY: u32 = 1 << 18;
+    pub const DIRECTION: u32 = 1 << 19;
+    pub const STREAM_TAG_SHIFT: u32 = 20;
+    pub const STREAM_TAG_MASK: u32 = 0xF << STREAM_TAG_SHIFT;
+}
+
+pub mod sd_sts {
+    pub const DESC_ERR: u8 = 0x10;
+    pub const FIFO_ERR: u8 = 0x08;
+    pub const COMPLETE: u8 = 0x04;
+    pub const INT_MASK: u8 = DESC_ERR | FIFO_ERR | COMPLETE;
+    pub const FIFO_READY: u8 = 0x20;
+}
