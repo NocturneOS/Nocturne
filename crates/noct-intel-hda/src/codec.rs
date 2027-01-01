@@ -95,6 +95,7 @@ impl CodecInfo {
     }
 }
 
+/// Child node list returned by parameter 0x04.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChildNodeList {
     pub first_node: u8,
@@ -118,6 +119,7 @@ impl ChildNodeList {
     }
 }
 
+/// Pin configuration default values (verb 0xF1C).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConfigurationDefault(pub u32);
 
@@ -151,6 +153,7 @@ impl ConfigurationDefault {
     }
 }
 
+/// Pin device types encoded in the configuration default `device` field.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JackDevice {
@@ -194,6 +197,7 @@ impl JackDevice {
     }
 }
 
+/// Audio Function Group capabilities (parameter 0x08).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AudioFunctionGroupCapabilities(pub u32);
 
@@ -216,6 +220,7 @@ impl AudioFunctionGroupCapabilities {
     }
 }
 
+/// Audio widget capabilities (parameter 0x09).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AudioWidgetCapabilities(pub u32);
 
@@ -314,6 +319,7 @@ impl PinCapabilities {
     }
 }
 
+/// Pin widget control payload bits.
 pub mod pin_control {
     pub const VREF_MASK: u8 = 0x07;
     pub const VREF_HIZ: u8 = 0;
