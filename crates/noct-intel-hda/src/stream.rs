@@ -85,9 +85,47 @@ impl OutputStream {
         // ...
 
         stream.fill_bdls(BDLS_COUNT - 1)?;
+        stream.reset(mmio)?;
 
         Ok(stream)
     }
+
+    fn reset(&self, mmio: &MmioRegion) -> HdaResult<()> {
+        let ctl = StreamReg::CTL.offset(self.descriptor_index);
+        let start = uptime_millis();
+
+        mmio.write32(ctl, sd_ctl::STREAM_RESET);
+
+        while (mmio.read32(ctl) & sd_ctl::STREAM_RESET) == 0 {
+            if timed_out(start, STREAM_RESET_TIMEOUT_MS) {
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
+        }
+
+        let start = uptime_millis();
+
+        mmio.write32(ctl, 0);
+
+        while (mmio.read32(ctl) & sd_ctl::STREAM_RESET) != 0 {
+            if timed_out(start, STREAM_RESET_TIMEOUT_MS) {
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
+        }
+
+        Ok(())
+    }
+
+    fn clear_status(&self, mmio: &MmioRegion) {
+        mmio.write8(
+            StreamReg::STS.offset(self.descriptor_index),
+            sd_sts::INT_MASK,
+        );
+    }
+
     fn fill_bdls(&self, last: usize) -> HdaResult<()> {
         for index in 0..BDLS_COUNT {
             let address = self
