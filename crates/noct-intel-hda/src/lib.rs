@@ -305,6 +305,35 @@ impl HdaCard {
         Ok(())
     }
 
+    fn setup_output_path(&self, codec_nr: u8, path: &[u8]) -> HdaResult<()> {
+        let (Some(&dac), Some(&pin)) = (path.first(), path.last()) else {
+            return Ok(());
+        };
+
+        self.send_verb(verb_12(
+            codec_nr,
+            pin,
+            Verb12::SetPinWidgetControl,
+            pin_control::OUTPUT_ENABLE,
+        ))?;
+
+        self.send_verb(verb_4(
+            codec_nr,
+            dac,
+            Verb4::SetConverterFormat,
+            DEFAULT_STREAM_FORMAT.raw(),
+        ))?;
+
+        self.send_verb(verb_12(
+            codec_nr,
+            dac,
+            Verb12::SetConverterStream,
+            ConverterStreamChannel::new(PLAYBACK_STREAM_ID, 0).0,
+        ))?;
+
+        Ok(())
+    }
+
     fn handle_interrupt(&self) {
         let interrupt_status = self.mmio.read32(ControllerReg::INTSTS.raw());
 
