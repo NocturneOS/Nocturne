@@ -85,9 +85,89 @@ impl OutputStream {
         // ...
 
         stream.fill_bdls(BDLS_COUNT - 1)?;
+        stream.stop(mmio)?;
         stream.reset(mmio)?;
+        stream.clear_status(mmio);
+        stream.configure(mmio, AUDIO_BUFFER_SIZE as u32, (BDLS_COUNT - 1) as u16);
 
         Ok(stream)
+    }
+
+    pub fn play_block(&mut self, mmio: &MmioRegion, data: &[u8]) -> HdaResult<()> {
+        if data.is_empty() {
+            return Ok(());
+        }
+
+        let block_len = data.len().min(AUDIO_BUFFER_SIZE);
+        let entries = block_len.div_ceil(BDL_ENTRY_SIZE).clamp(1, BDLS_COUNT);
+        let last = entries - 1;
+        let active_len = entries * BDL_ENTRY_SIZE;
+
+        self.stop(mmio)?;
+        self.reset(mmio)?;
+        self.clear_status(mmio);
+
+        self.copy_to_buffer(data, block_len, active_len);
+        self.fill_bdls(last)?;
+        self.configure(mmio, active_len as u32, last as u16);
+
+        fence(Ordering::SeqCst);
+
+        mmio.write32(
+            StreamReg::CTL.offset(self.descriptor_index),
+            self.stream_control(true),
+        );
+
+        self.wait_for_completion(mmio, active_len)?;
+
+        self.stop(mmio)?;
+        self.reset(mmio)?;
+        self.clear_status(mmio);
+
+        Ok(())
+    }
+
+    fn configure(&self, mmio: &MmioRegion, buffer_len: u32, last_entry: u16) {
+        let index = self.descriptor_index;
+        let bdl_phys = self.bdl.physical_address() as u64;
+
+        mmio.write32(StreamReg::BDLPL.offset(index), bdl_phys as u32);
+        mmio.write32(StreamReg::BDLPU.offset(index), (bdl_phys >> 32) as u32);
+        mmio.write32(StreamReg::CBL.offset(index), buffer_len);
+        mmio.write16(StreamReg::LVI.offset(index), last_entry);
+        mmio.write16(StreamReg::FORMAT.offset(index), self.format.raw());
+        mmio.write32(
+            StreamReg::CTL.offset(index),
+            self.stream_control(false),
+        );
+    }
+
+    fn stream_control(&self, running: bool) -> u32 {
+        let mut value = (self.stream_id as u32 & 0x0F) << sd_ctl::STREAM_TAG_SHIFT;
+
+        if running {
+            value |= sd_ctl::DMA_START;
+        }
+
+        value
+    }
+
+    fn stop(&self, mmio: &MmioRegion) -> HdaResult<()> {
+        let ctl = StreamReg::CTL.offset(self.descriptor_index);
+
+        mmio.write32(ctl, self.stream_control(false));
+
+        let start = uptime_millis();
+
+        while (mmio.read32(ctl) & sd_ctl::DMA_START) != 0 {
+            if timed_out(start, STREAM_RESET_TIMEOUT_MS) {
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
+        }
+
+        Ok(())
     }
 
     fn reset(&self, mmio: &MmioRegion) -> HdaResult<()> {
@@ -154,4 +234,44 @@ impl OutputStream {
 
         unsafe { ptr.write_volatile(entry) };
     }
+
+    fn copy_to_buffer(&mut self, data: &[u8], block_len: usize, active_len: usize) {
+        let dst = self.buffer.as_mut_ptr();
+
+        // SAFETY: block_len <= active_len <= AUDIO_BUFFER_SIZE
+        unsafe {
+            core::ptr::copy_nonoverlapping(data.as_ptr(), dst, block_len);
+
+            if block_len < active_len {
+                core::ptr::write_bytes(dst.add(block_len), 0, active_len - block_len);
+            }
+        }
     }
+
+    fn wait_for_completion(&self, mmio: &MmioRegion, active_len: usize) -> HdaResult<()> {
+        let expected_ms =
+            (active_len as u64).saturating_mul(1000) / (SAMPLE_RATE * BYTES_PER_FRAME);
+        let timeout_ms = expected_ms as u128 + PLAYBACK_EXTRA_TIMEOUT_MS;
+        let start = uptime_millis();
+
+        loop {
+            let status = mmio.read8(StreamReg::STS.offset(self.descriptor_index));
+
+            if (status & (sd_sts::DESC_ERR | sd_sts::FIFO_ERR)) != 0 {
+                qemu_log!("HDA: stream error status {status:#x}");
+                return Err(Error::StreamError(status));
+            }
+
+            if (status & sd_sts::COMPLETE) != 0 {
+                return Ok(());
+            }
+
+            if timed_out(start, timeout_ms) {
+                qemu_log!("HDA: playback timed out");
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
+        }
+    }
+}

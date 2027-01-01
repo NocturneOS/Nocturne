@@ -531,6 +531,18 @@ impl HdaCard {
         Ok(())
     }
 
+    fn acquire_playback(&self) -> PlaybackGuard<'_> {
+        while self
+            .playback_busy
+            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
+            noct_sched::yield_now();
+        }
+
+        PlaybackGuard(&self.playback_busy)
+    }
+
     fn handle_interrupt(&self) {
         let interrupt_status = self.mmio.read32(ControllerReg::INTSTS.raw());
 
