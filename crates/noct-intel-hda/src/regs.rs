@@ -57,56 +57,68 @@ pub mod gcap {
     pub const OUTPUT_STREAMS_MASK: u16 = 0b1111 << OUTPUT_STREAMS_SHIFT;
 }
 
+/// GCTL (Global Control) bits.
 pub mod gctl {
     pub const RESET: u32 = 1 << 0;
     pub const FLUSH_CONTROL: u32 = 1 << 1;
     pub const UNSOLICITED_RESPONSE_ENABLE: u32 = 1 << 8;
 }
 
+/// GSTS (Global Status) bits.
 pub mod gsts {
     pub const FLUSH_STATUS: u32 = 1 << 1;
 }
 
+/// STATESTS (State Change Status) fields.
 pub mod statests {
     pub const CODEC_MASK: u16 = 0x7FFF;
 }
 
+/// INTCTL (Interrupt Control) and INTSTS (Interrupt Status) bits.
 pub mod int {
     pub const GLOBAL_ENABLE: u32 = 1 << 31;
     pub const CONTROLLER_ENABLE: u32 = 1 << 30;
     pub const STREAM_MASK: u32 = 0x3FFF_FFFF;
 }
 
+/// CORBCTL (CORB Control) bits.
 pub mod corbctl {
     pub const CMEIE: u8 = 1 << 0;
     pub const RUN: u8 = 1 << 1;
 }
 
+/// CORBSTS (CORB Status) bits.
 pub mod corbsts {
     pub const CMEI: u8 = 1 << 0;
 }
 
+/// CORBRP (CORB Read Pointer) bits.
 pub mod corbrp {
     pub const RESET: u16 = 1 << 15;
     pub const POINTER_MASK: u16 = 0x00FF;
 }
 
+/// RIRBWP (RIRB Write Pointer) bits.
 pub mod rirbwp {
     pub const RESET: u16 = 1 << 15;
     pub const POINTER_MASK: u16 = 0x00FF;
 }
 
+/// RIRBCTL (RIRB Control) bits.
 pub mod rirbctl {
     pub const IRQ_ENABLE: u8 = 1 << 0;
     pub const DMA_ENABLE: u8 = 1 << 1;
     pub const OVERRUN_ENABLE: u8 = 1 << 2;
 }
+
+/// RIRBSTS (RIRB Status) bits.
 pub mod rirbsts {
     pub const IRQ: u8 = 1 << 0;
     pub const OVERRUN: u8 = 1 << 2;
     pub const MASK: u8 = IRQ | OVERRUN;
 }
 
+/// CORBSIZE / RIRBSIZE capability and selection bits.
 pub mod ringsize {
     pub const CAP_2_ENTRIES: u8 = 1 << 4;
     pub const CAP_16_ENTRIES: u8 = 1 << 5;
