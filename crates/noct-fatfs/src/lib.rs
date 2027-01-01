@@ -82,7 +82,7 @@ fn convert_error<T>(error: fatfs::Error<T>) -> noct_io::error::Error {
         fatfs::Error::Io(_) => noct_io::error::Error::IoError, // todo!("FatFS encountered I/O error, but conversions are unimplemented."),
         fatfs::Error::UnexpectedEof => noct_io::error::Error::Unknown,
         fatfs::Error::WriteZero => noct_io::error::Error::Unknown,
-        fatfs::Error::InvalidInput => noct_io::error::Error::MemoryError,
+        fatfs::Error::InvalidInput => noct_io::error::Error::InvalidEntity,
         fatfs::Error::NotFound => noct_io::error::Error::NotFound,
         fatfs::Error::AlreadyExists => noct_io::error::Error::AlreadyExists,
         fatfs::Error::DirectoryIsNotEmpty => noct_io::error::Error::Unknown,
@@ -221,7 +221,11 @@ impl noct_fsman::FilesystemInstance for FAT32FilesystemInstance {
     ) -> noct_io::Result<noct_fsman::handles::directory::DirectoryHandle> {
         let lock = self.inst.lock();
 
-        lock.root_dir().open_dir(path).map_err(convert_error)?;
+        qemu_log!("FAT: DIR: {path:?}");
+
+        if path != "/" {
+            lock.root_dir().open_dir(path).map_err(convert_error)?;
+        }
 
         let dh = self.next_id();
 
@@ -252,13 +256,19 @@ impl noct_fsman::FilesystemInstance for FAT32FilesystemInstance {
 
         let fslock = self.inst.lock();
 
-        let dir = fslock.root_dir().open_dir(path).map_err(convert_error)?;
+        let dir = if path == "/" {
+            fslock.root_dir()
+        } else {
+            fslock.root_dir().open_dir(path).map_err(convert_error)?
+        };
 
         let element = dir
             .iter()
             .nth(inner_handle.iterator_position)
             .ok_or(noct_io::error::Error::EndOfIterator)?
             .map_err(convert_error)?;
+
+        inner_handle.iterator_position += 1;
 
         let name = element.file_name();
 
