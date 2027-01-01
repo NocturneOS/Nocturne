@@ -1,9 +1,10 @@
 // #include <assert.h>
-#include <file.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <syscall.h>
+#include <unistd.h>
 
 union event_value {
   struct {
@@ -34,7 +35,7 @@ typedef struct {
 #define static_assert _Static_assert
 static_assert(sizeof(event_t) == 32, "event_t should be 32 bytes long");
 
-int evq_open() { return _syscall1(14, 0); }
+int evq_open() { return _syscall1(11, 0); }
 
 int main() {
   int fd = evq_open();
@@ -42,7 +43,7 @@ int main() {
   event_t ev;
 
   while (true) {
-    read(fd, 1, sizeof(ev), &ev);
+    read(fd, &ev, sizeof(ev));
 
     if (ev.kind == 0) {
       char key = ev.event.keyboard.code;
