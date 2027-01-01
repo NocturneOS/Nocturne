@@ -258,13 +258,15 @@ impl HdaCard {
     }
 
     fn init_afg(&self, codec_nr: u8, node_id: u8) -> HdaResult<()> {
-        // Power up
+        self.send_verb(verb_12(codec_nr, node_id, Verb12::SetCodecReset, 0))?;
+        self.send_verb(verb_12(codec_nr, node_id, Verb12::SetPowerState, 0))?;
         self.send_verb(verb_12(
             codec_nr,
             node_id,
-            verb::Verb12::SetPowerState,
-            0x00,
+            Verb12::SetUnsolicitedResponse,
+            0,
         ))?;
+
 
         let nodes = self.send_verb(get_parameter(codec_nr, node_id, Parameter::NodeCount))?;
 
