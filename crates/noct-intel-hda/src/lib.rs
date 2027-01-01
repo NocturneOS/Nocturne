@@ -531,6 +531,25 @@ impl HdaCard {
         Ok(())
     }
 
+    pub fn playback(&self, data: &[u8]) -> HdaResult<()> {
+        if data.is_empty() {
+            return Ok(());
+        }
+
+        let _guard = self.acquire_playback();
+        let mut stream = self.stream.lock();
+        let mut loaded = 0;
+
+        while loaded < data.len() {
+            let end = (loaded + AUDIO_BUFFER_SIZE).min(data.len());
+
+            stream.play_block(&self.mmio, &data[loaded..end])?;
+            loaded = end;
+        }
+
+        Ok(())
+    }
+
     fn acquire_playback(&self) -> PlaybackGuard<'_> {
         while self
             .playback_busy
@@ -574,6 +593,14 @@ impl HdaCard {
 extern "C" fn irq_handler(_regs: &mut CPURegisters) {
     if let Some(card) = HDA_CARD.get() {
         card.handle_interrupt();
+    }
+}
+
+struct PlaybackGuard<'a>(&'a AtomicBool);
+
+impl Drop for PlaybackGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 
