@@ -118,6 +118,14 @@ fn translate(event: InputEvent) -> Option<([u8; 4], usize)> {
         0x50 if pressed => {
             Some(([0x1b, b'[', b'B', 0], 3))
         }
+        // Arrow Left
+        0x4b if pressed => {
+            Some(([0x1b, b'[', b'C', 0], 3))
+        }
+        // Arrow Right
+        0x4d if pressed => {
+            Some(([0x1b, b'[', b'D', 0], 3))
+        }
         key if pressed => {
             let state = InputState::from_bits_truncate(TTY_INPUT_STATE.load(Acquire));
 
