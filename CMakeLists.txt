@@ -74,7 +74,7 @@ set(QEMU_BASE_FLAGS
 	-device rtl8139,netdev=net0,id=mydev0
 	-object filter-dump,id=dump0,netdev=net0,file=netdump.pcap
 	-audiodev pipewire,id=noct_audio
-	-device ac97,audiodev=noct_audio
+	# -device ac97,audiodev=noct_audio
 )
 
 if(NOCTURNE_ARCH STREQUAL "x86_64")
