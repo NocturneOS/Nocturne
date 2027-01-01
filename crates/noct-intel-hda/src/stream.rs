@@ -28,6 +28,9 @@ impl BdlEntry {
     /// Interrupt on completion.
     pub const FLAG_IOC: u32 = 1 << 0;
 
+    /// Buffer underrun policy.
+    pub const FLAG_BUP: u32 = 1 << 1;
+
     pub const fn new(address: u64, length: u32, flags: u32) -> Self {
         Self {
             address,
@@ -61,3 +64,26 @@ pub struct OutputStream {
     buffer: DmaMemory,
 }
 
+impl OutputStream {
+    pub fn new(
+        mmio: &MmioRegion,
+        descriptor_index: usize,
+        stream_id: u8,
+        format: StreamFormat,
+    ) -> HdaResult<Self> {
+        let bdl = DmaMemory::zeroed(MAX_BDL_ENTRIES * BdlEntry::SIZE)?;
+        let buffer = DmaMemory::zeroed(AUDIO_BUFFER_SIZE)?;
+
+        let stream = Self {
+            descriptor_index,
+            stream_id,
+            format,
+            bdl,
+            buffer,
+        };
+
+        // ...
+
+        Ok(stream)
+    }
+    }

@@ -25,8 +25,12 @@ use crate::{
         FunctionGroupType, MAX_CODECS, StreamFormat, WidgetType, pin_control,
     },
     error::{Error, HdaResult},
-    regs::{ControllerReg, corbctl, gcap, gctl, int, rirbctl, rirbsts, rirbwp, statests},
+    regs::{
+        ControllerReg, OUTPUT_STREAM_BASE_INDEX, corbctl, gcap, gctl, int, rirbctl, rirbsts,
+        rirbwp, statests,
+    },
     ring::{Corb, Rirb},
+    stream::{AUDIO_BUFFER_SIZE, OutputStream},
     verb::{Parameter, Verb4, Verb12, get_parameter, verb_12, verb_4},
 };
 
@@ -73,6 +77,9 @@ pub struct HdaCard {
     command_lock: spin::Mutex<()>,
 
     output_paths: spin::Mutex<Vec<OutputPath>>,
+
+    stream: spin::Mutex<OutputStream>,
+    playback_busy: AtomicBool,
 }
 
 impl HdaCard {
@@ -153,6 +160,13 @@ impl HdaCard {
             int::GLOBAL_ENABLE | int::CONTROLLER_ENABLE,
         );
 
+        let stream = OutputStream::new(
+            &mmio,
+            OUTPUT_STREAM_BASE_INDEX,
+            PLAYBACK_STREAM_ID,
+            DEFAULT_STREAM_FORMAT,
+        )?;
+
         let this = Self {
             device: dev,
             mmio,
@@ -167,6 +181,9 @@ impl HdaCard {
             command_lock: spin::Mutex::new(()),
 
             output_paths: spin::Mutex::new(Vec::new()),
+
+            stream: spin::Mutex::new(stream),
+            playback_busy: AtomicBool::new(false),
         };
 
         Ok(this)
