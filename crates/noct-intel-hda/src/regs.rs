@@ -37,6 +37,8 @@ impl ControllerReg {
     pub const RIRBCTL: Self = Self(0x5C);
     pub const RIRBSTS: Self = Self(0x5D);
     pub const RIRBSIZE: Self = Self(0x5E);
+
+    // Immediate command interface.
     pub const IRS: Self = Self(0x68);
 
     // DMA position buffer.
