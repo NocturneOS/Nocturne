@@ -267,42 +267,222 @@ impl HdaCard {
             0,
         ))?;
 
+        let sample_caps =
+            self.send_verb(get_parameter(codec_nr, node_id, Parameter::PcmCapabilities))?;
+        let stream_format_caps = self.send_verb(get_parameter(
+            codec_nr,
+            node_id,
+            Parameter::StreamFormatCapabilities,
+        ))?;
+        let input_amp_caps = self.send_verb(get_parameter(
+            codec_nr,
+            node_id,
+            Parameter::InputAmplifierCapabilities,
+        ))?;
+        let output_amp_caps = self.send_verb(get_parameter(
+            codec_nr,
+            node_id,
+            Parameter::OutputAmplifierCapabilities,
+        ))?;
+
+        qemu_log!("hda_afg_node_sample_capabilities: {sample_caps:#x}");
+        qemu_log!("hda_afg_node_stream_format_capabilities: {stream_format_caps:#x}");
+        qemu_log!("hda_afg_node_input_amp_capabilities: {input_amp_caps:#x}");
+        qemu_log!("hda_afg_node_output_amp_capabilities: {output_amp_caps:#x}");
 
         let nodes = self.send_verb(get_parameter(codec_nr, node_id, Parameter::NodeCount))?;
+        let children = ChildNodeList::from_response(nodes);
 
-        let node_count = (nodes & 0xff) as u8;
-        let start_nid = ((nodes >> 16) & 0xff) as u8;
+        let mut widgets = Vec::with_capacity(children.node_count as usize);
 
-        for sub_node_id in start_nid..(start_nid + node_count) {
-            let caps = self.send_verb(get_parameter(
+        for sub_node_id in children.nodes() {
+            let caps = AudioWidgetCapabilities(self.send_verb(get_parameter(
                 codec_nr,
                 sub_node_id,
                 Parameter::AudioWidgetCapabilities,
-            ))?;
+            ))?);
 
-            let caps = (caps >> 20) & 0b1111;
-
-            match caps {
-                0 => {
-                    qemu_log!("Audio output: Codec {codec_nr}; Node ID: {sub_node_id};");
-                },
-                1 => {
-                    qemu_log!("Audio input: Codec {codec_nr}; Node ID: {sub_node_id};");
-                },
-                2 => {
-                    qemu_log!("Audio mixer: Codec {codec_nr}; Node ID: {sub_node_id};");
-                },
-                3 => {
-                    qemu_log!("Audio selector: Codec {codec_nr}; Node ID: {sub_node_id};");
-                },
-                4 => {
-                    qemu_log!("Pin Complex: Codec {codec_nr}; Node ID: {sub_node_id};");
-                },
-                _ => {}
+            if (caps.raw() & AudioWidgetCapabilities::POWER_CONTROL) != 0 {
+                self.send_verb(verb_12(
+                    codec_nr,
+                    sub_node_id,
+                    Verb12::SetPowerState,
+                    0,
+                ))?;
             }
+
+            if let Some(widget_type) = caps.widget_type_enum() {
+                match widget_type {
+                    WidgetType::AudioOutput => {
+                        qemu_log!("Audio output: Codec {codec_nr}; Node ID: {sub_node_id};");
+                    }
+                    WidgetType::AudioInput => {
+                        qemu_log!("Audio input: Codec {codec_nr}; Node ID: {sub_node_id};");
+                    }
+                    WidgetType::AudioMixer => {
+                        qemu_log!("Audio mixer: Codec {codec_nr}; Node ID: {sub_node_id};");
+                    }
+                    WidgetType::AudioSelector => {
+                        qemu_log!("Audio selector: Codec {codec_nr}; Node ID: {sub_node_id};");
+                    }
+                    WidgetType::PinComplex => {
+                        qemu_log!("Pin Complex: Codec {codec_nr}; Node ID: {sub_node_id};");
+                    }
+                    _ => {}
+                }
+            }
+
+            widgets.push(WidgetInfo {
+                node_id: sub_node_id,
+                caps,
+            });
+        }
+
+        for widget in &widgets {
+            if widget.caps.widget_type_enum() != Some(WidgetType::PinComplex) {
+                continue;
+            }
+
+            let config = ConfigurationDefault(self.send_verb(verb_12(
+                codec_nr,
+                widget.node_id,
+                Verb12::GetConfigurationDefault0,
+                0,
+            ))?);
+
+            let device = config.device();
+            if device != 0 && device != 1 {
+                continue;
+            }
+
+            let mut visited = Vec::new();
+            let Some(path) = self.trace_output_path(
+                codec_nr,
+                widget.node_id,
+                &widgets,
+                &mut visited,
+            )?
+            else {
+                qemu_log!(
+                    "HDA: Pin {} has no path to an audio output node",
+                    widget.node_id
+                );
+                continue;
+            };
+
+            self.setup_output_path(codec_nr, &path)?;
+
+            let dac = path[0];
+            let pin = *path.last().unwrap();
+
+            qemu_log!(
+                "HDA: Output path: Codec {codec_nr}; Pin {pin} <- DAC {dac}; nodes: {path:?};"
+            );
+
+            self.output_paths.lock().push(OutputPath {
+                codec: codec_nr,
+                pin,
+                dac,
+                stream_id: PLAYBACK_STREAM_ID,
+                nodes: path,
+            });
         }
 
         Ok(())
+    }
+
+    fn connection_list(&self, codec_nr: u8, node_id: u8) -> HdaResult<Vec<u8>> {
+        let response = self.send_verb(get_parameter(
+            codec_nr,
+            node_id,
+            Parameter::ConnectionListLength,
+        ))?;
+
+        let length = (response & 0x7f) as usize;
+        let long_form = (response & 0x80) != 0;
+
+        if length == 0 {
+            return Ok(Vec::new());
+        }
+
+        let entries_per_response = if long_form { 2 } else { 4 };
+        let entry_mask = if long_form { 0xffff } else { 0xff };
+        let mut connections = Vec::with_capacity(length);
+        let mut offset = 0usize;
+
+        while offset < length {
+            let response = self.send_verb(verb_12(
+                codec_nr,
+                node_id,
+                Verb12::GetConnectionListEntry,
+                offset as u8,
+            ))?;
+
+            let count = (length - offset).min(entries_per_response);
+
+            for i in 0..count {
+                let shift = if long_form { i * 16 } else { i * 8 };
+                let nid = ((response >> shift) & entry_mask) as u8;
+                connections.push(nid);
+            }
+
+            offset += count;
+        }
+
+        Ok(connections)
+    }
+
+    fn trace_output_path(
+        &self,
+        codec_nr: u8,
+        node_id: u8,
+        widgets: &[WidgetInfo],
+        visited: &mut Vec<u8>,
+    ) -> HdaResult<Option<Vec<u8>>> {
+        if visited.contains(&node_id) {
+            return Ok(None);
+        }
+
+        let Some(widget) = widgets.iter().find(|widget| widget.node_id == node_id) else {
+            return Ok(None);
+        };
+
+        let widget_type = widget.caps.widget_type_enum();
+
+        if widget_type == Some(WidgetType::AudioOutput) {
+            return Ok(Some(vec![node_id]));
+        }
+
+        visited.push(node_id);
+
+        let connections = self.connection_list(codec_nr, node_id)?;
+
+        for (index, &connection) in connections.iter().enumerate() {
+            if visited.contains(&connection) {
+                continue;
+            }
+
+            if let Some(mut path) =
+                self.trace_output_path(codec_nr, connection, widgets, visited)?
+            {
+                if widget_type == Some(WidgetType::AudioSelector) {
+                    self.send_verb(verb_12(
+                        codec_nr,
+                        node_id,
+                        Verb12::SetConnectionSelect,
+                        index as u8,
+                    ))?;
+                }
+
+                path.push(node_id);
+                visited.pop();
+
+                return Ok(Some(path));
+            }
+        }
+
+        visited.pop();
+        Ok(None)
     }
 
     fn setup_output_path(&self, codec_nr: u8, path: &[u8]) -> HdaResult<()> {
@@ -383,6 +563,11 @@ pub fn init() -> Result<(), Error> {
 
         card.find_afg(codec_nr as u8)?;
     }
+
+    qemu_log!(
+        "Found {} suitable output paths.",
+        card.output_paths.lock().len()
+    );
 
     Ok(())
 }

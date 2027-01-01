@@ -151,6 +151,49 @@ impl ConfigurationDefault {
     }
 }
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JackDevice {
+    LineOut = 0x0,
+    Speaker = 0x1,
+    HeadphoneOut = 0x2,
+    Cd = 0x3,
+    SpdifOut = 0x4,
+    DigitalOtherOut = 0x5,
+    ModemLineSide = 0x6,
+    ModemHandsetSide = 0x7,
+    LineIn = 0x8,
+    Aux = 0x9,
+    MicIn = 0xA,
+    Telephony = 0xB,
+    SpdifIn = 0xC,
+    DigitalOtherIn = 0xD,
+    Other = 0xF,
+}
+
+impl JackDevice {
+    pub fn from_raw(value: u8) -> Option<Self> {
+        match value & 0x0F {
+            0x0 => Some(Self::LineOut),
+            0x1 => Some(Self::Speaker),
+            0x2 => Some(Self::HeadphoneOut),
+            0x3 => Some(Self::Cd),
+            0x4 => Some(Self::SpdifOut),
+            0x5 => Some(Self::DigitalOtherOut),
+            0x6 => Some(Self::ModemLineSide),
+            0x7 => Some(Self::ModemHandsetSide),
+            0x8 => Some(Self::LineIn),
+            0x9 => Some(Self::Aux),
+            0xA => Some(Self::MicIn),
+            0xB => Some(Self::Telephony),
+            0xC => Some(Self::SpdifIn),
+            0xD => Some(Self::DigitalOtherIn),
+            0xF => Some(Self::Other),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AudioFunctionGroupCapabilities(pub u32);
 
