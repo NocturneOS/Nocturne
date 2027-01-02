@@ -85,8 +85,14 @@ fn kmain(boot_info: BootInformation<'static>) -> ! {
     }
 
     {
-        noct_mem::paging::with_mapping_cx(0xf_0000, 0xf_0000, 0x1_0000, PageFlags::Present, || {
+        // XXX: Maybe use noct_spec::KERNEL_BASE to scan SMBIOS without mapping?
+        // Kernel base always maps zero.
+        noct_mem::paging::with_mapping_cx(0, 0, 0x10_0000, PageFlags::Present | PageFlags::CacheDisable, || {
+            qemu_log!("Scanning SMBIOS...");
+
             if let Some(smbios) = noct_smbios::find_smbios() {
+                qemu_log!("Found SMBIOS!");
+
                 let values = smbios.scan();
 
                 for i in values {
