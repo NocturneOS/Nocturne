@@ -86,14 +86,14 @@ impl LaunchArgs {
     /// envp[] -> NULL
     /// "arg0\0" "arg1\0" ... "KEY=VALUE\0" ...
     /// ```
-    pub fn finalize(self, address_space: &AddressSpace<GlobalPagingArchitecture>) -> noct_io::Result<Vec<usize>> {
+    pub fn finalize(self, abi: ProcessAbi, user_space_top: usize) -> noct_io::Result<Vec<usize>> {
         const STACK_ALIGNMENT: usize = 16;
 
         let (args_bytes, args_offsets) = self.assemble_args();
         let (env_bytes, env_offsets) = self.assemble_envs();
         
         // Header (argc, argv, envp) + pointer arrays with their NULL terminators.
-        let word_size = address_space.abi.word_size();
+        let word_size = abi.word_size();
         let argv_array_offset = 3 * word_size;   // Magic number: 3 components - argc, argv, envp
         let argv_array_size = (args_offsets.len() + 1) * word_size;
         let envp_array_offset = argv_array_offset + argv_array_size;
@@ -103,7 +103,7 @@ impl LaunchArgs {
         let data_size = strings_offset + args_bytes.len() + env_bytes.len();
         let total_size = data_size.next_multiple_of(STACK_ALIGNMENT);
         
-        let stack_pointer = address_space.user_space_top_addr()
+        let stack_pointer = user_space_top
             .checked_sub(total_size)
             .ok_or(Error::MemoryError)?;
 
@@ -156,7 +156,7 @@ impl LaunchArgs {
             .map(|chunk| {
                 // let bytes: [u8; size_of::<usize>()] =
                 //     chunk.try_into().expect("word-sized chunk");
-                match address_space.abi {
+                match abi {
                     ProcessAbi::Native => usize::from_ne_bytes(chunk.try_into().expect("word-sized chunk")),
                     ProcessAbi::Compat32 => u32::from_ne_bytes(chunk.try_into().expect("word-sized chunk")) as usize,
                 }

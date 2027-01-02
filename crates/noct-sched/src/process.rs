@@ -197,6 +197,7 @@ impl Process {
                 .expect("Failed to determine heap bounds! (No program sections?)");
 
             let heap_max = heap_base + (128 << 20); // 128 MiB heap limit for now, can be adjusted later.
+            let heap_max = heap_max.clamp(0, self.address_space.get().user_space_top_addr());
 
             qemu_log!(
                 "Process #{}: Heap recalculated: base = {heap_base:#x}, max = {heap_max:#x}",

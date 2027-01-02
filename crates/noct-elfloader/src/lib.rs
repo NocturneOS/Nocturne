@@ -56,30 +56,36 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
     //         return Err(LoadError::UnsupportedArchitecture);
     //     }
     // }
-
-    let is_32_bit = matches!(elf.ehdr.e_machine, elf::abi::EM_386);
-    qemu_log!("32-bit binary: {is_32_bit:?}");
-
+    
     // x86-family system allows executing x86 binaries.
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        let is_x86_64 = elf.ehdr.e_machine == elf::abi::EM_X86_64;
-        let is_386 = elf.ehdr.e_machine == elf::abi::EM_386;
-        let is_ia_64 = elf.ehdr.e_machine == elf::abi::EM_IA_64;
+    let abi = {
+        // let is_x86_64 = elf.ehdr.e_machine == elf::abi::EM_X86_64;
+        // let is_386 = elf.ehdr.e_machine == elf::abi::EM_386;
+        // let is_ia_64 = elf.ehdr.e_machine == elf::abi::EM_IA_64;
+        
+        // if !(is_x86_64 || is_386 || is_ia_64) {
+        //     return Err(LoadError::UnsupportedArchitecture);
+        // }
 
-        if !(is_x86_64 || is_386 || is_ia_64) {
-            return Err(LoadError::UnsupportedArchitecture);
+        use elf::{abi::{EM_386, EM_X86_64}, file::Class::{ELF32, ELF64}};
+
+        let runtime_64 = cfg!(target_arch = "x86_64");
+
+        match (runtime_64, elf.ehdr.class, elf.ehdr.e_machine) {
+            (true, ELF64, EM_X86_64) => ProcessAbi::Native,
+            (true, ELF32, EM_386) => ProcessAbi::Compat32,
+            (false, ELF32, EM_386) => ProcessAbi::Native,
+            _ => return Err(LoadError::UnsupportedArchitecture)
         }
-    }
+    };
+
+    qemu_log!("ABI: {abi:?}");
 
     // Turn interrupts off.
     let il = noct_sync::interrupt_locker::InterruptLocker::lock();
 
-    let proc = noct_sched::create_process_inherit(path, if is_32_bit {
-        ProcessAbi::Compat32
-    } else {
-        ProcessAbi::Native
-    });
+    let proc = noct_sched::create_process_inherit(path, abi);
 
     //////
 
@@ -175,7 +181,7 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
         launch = launch.arg((*arg).to_string());
     }
 
-    let values = launch.finalize(proc.address_space.get())?;
+    let values = launch.finalize(abi, proc.address_space.get().user_space_top_addr())?;
 
     qemu_log!("Upper stack dump: {values:08x?}");
 
