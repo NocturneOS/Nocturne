@@ -124,10 +124,10 @@ fn next_pid() -> usize {
 }
 
 impl Process {
-    pub fn new(name: &str, cwd: &str) -> Self {
+    pub fn new(name: &str, cwd: &str, abi: ProcessAbi) -> Self {
         // let name_ptr = CString::new(name).unwrap().into_raw();
 
-        let address_space = AddressSpace::<GlobalPagingArchitecture>::new(ProcessAbi::Native);
+        let address_space = AddressSpace::<GlobalPagingArchitecture>::new(abi);
 
         let pid = next_pid();
 

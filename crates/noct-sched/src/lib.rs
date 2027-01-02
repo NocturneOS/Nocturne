@@ -13,6 +13,7 @@ use alloc::{
     sync::Arc,
     vec::Vec,
 };
+use noct_mem::addrspace_manager::abi::ProcessAbi;
 use noct_spec::KERNEL_BASE;
 use noct_sync::interrupt_locker::InterruptLocker;
 use spin::{Mutex, MutexGuard};
@@ -158,9 +159,9 @@ impl Scheduler {
         self.kernel_process.as_ref().unwrap()
     }
 
-    pub fn create_process(&mut self, name: &str, cwd: &str) -> SharedProcess {
+    pub fn create_process(&mut self, name: &str, cwd: &str, abi: ProcessAbi) -> SharedProcess {
         let this_proc = &self.this_task().process;
-        let proc = Process::new(name, cwd);
+        let proc = Process::new(name, cwd, abi);
 
         self.process_table.insert(
             proc.id,
@@ -188,7 +189,7 @@ impl Scheduler {
 
         let mut stack = if is_user_proc {
             if let Some(user_stack) = user_stack_addr_bottom {
-                ThreadStack::from_raw_user_parts(user_stack, stack_size)
+                ThreadStack::from_raw_user_parts(addrspace, user_stack, stack_size)
             } else {
                 ThreadStack::new_user(addrspace, stack_size)
             }
@@ -246,7 +247,6 @@ impl Scheduler {
             stack.push(addrspace, 0);
 
             if is_user_proc {
-                // todo!("Usermode trampoline for x86_64")
                 stack.push(
                     addrspace,
                     thread_trampoline_usermode64 as *const () as usize,
@@ -706,7 +706,7 @@ pub fn this_process() -> SharedProcess {
     value
 }
 
-pub fn create_process(name: &str, cwd: &str) -> SharedProcess {
+pub fn create_process(name: &str, cwd: &str, abi: ProcessAbi) -> SharedProcess {
     let il = InterruptLocker::lock();
 
     let process: SharedProcess;
@@ -714,7 +714,7 @@ pub fn create_process(name: &str, cwd: &str) -> SharedProcess {
     {
         let mut binding = this();
 
-        process = binding.create_process(name, cwd);
+        process = binding.create_process(name, cwd, abi);
     }
 
     drop(il);
@@ -722,7 +722,7 @@ pub fn create_process(name: &str, cwd: &str) -> SharedProcess {
     process
 }
 
-pub fn create_process_inherit(name: &str) -> SharedProcess {
+pub fn create_process_inherit(name: &str, abi: ProcessAbi) -> SharedProcess {
     let cwd = this_process().cwd();
 
     let il = InterruptLocker::lock();
@@ -732,7 +732,7 @@ pub fn create_process_inherit(name: &str) -> SharedProcess {
     {
         let mut binding = this();
 
-        process = binding.create_process(name, &cwd);
+        process = binding.create_process(name, &cwd, abi);
     }
 
     drop(il);

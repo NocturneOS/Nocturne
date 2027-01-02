@@ -16,4 +16,4 @@ pub const USER_SPACE_TOP: usize = cfg_select! {
     _ => KERNEL_BASE
 };
 
-pub const USER_SPACE_TOP_32: usize = KERNEL_BASE;
+pub const USER_SPACE_TOP_32: usize = 0xC000_0000;

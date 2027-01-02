@@ -5,7 +5,7 @@ use noct_spec::{KERNEL_BASE, WORD_SIZE};
 use crate::qemu_log;
 
 use noct_mem::{
-    addrspace_manager::{AddressSpace, page_allocation::PageAllocation},
+    addrspace_manager::{AddressSpace, abi::ProcessAbi, page_allocation::PageAllocation},
     paging::{GlobalPagingArchitecture, PageFlags},
 };
 
@@ -16,6 +16,7 @@ pub struct ThreadStack {
     pub(super) stack_pointer: usize,
     pub(super) stack_addr: usize,
     pub(super) stack_size: usize,
+    pub(super) abi: ProcessAbi,
 
     pa: Option<PageAllocation>,
 }
@@ -52,6 +53,7 @@ impl ThreadStack {
             stack_pointer: pointer as usize,
             stack_size: size,
             stack_addr: allocation as usize,
+            abi: ProcessAbi::default(),
 
             pa: None,
         }
@@ -81,18 +83,24 @@ impl ThreadStack {
             stack_pointer: mapped_base + size, // top of stack
             stack_addr: mapped_base,
             stack_size: size,
+            abi: address_space.abi,
 
             pa: Some(pa),
         }
     }
 
-    pub fn from_raw_user_parts(stack_addr: usize, stack_size: usize) -> Self {
+    pub fn from_raw_user_parts(
+        address_space: &mut AddressSpace<GlobalPagingArchitecture>,
+        stack_addr: usize,
+        stack_size: usize,
+    ) -> Self {
         Self {
             stack_pointer: stack_addr + stack_size,
             stack_addr,
             stack_size,
+            abi: address_space.abi,
 
-            pa: None
+            pa: None,
         }
     }
 
@@ -104,6 +112,7 @@ impl ThreadStack {
             stack_pointer: stack_ptr as usize,
             stack_size: size,
             stack_addr: stack_addr as usize,
+            abi: ProcessAbi::default(),
 
             pa: None,
         }
@@ -118,6 +127,8 @@ impl ThreadStack {
         address_space: &mut AddressSpace<GlobalPagingArchitecture>,
         value: usize,
     ) {
+        // TODO: Handle Compat32 ABI.
+
         let mut ptr = self.stack_pointer as *mut usize;
 
         ptr = unsafe { ptr.sub(1) };
@@ -146,6 +157,8 @@ impl ThreadStack {
         if self.stack_pointer <= KERNEL_BASE {
             return self.push_user(address_space, value);
         }
+
+        // TODO: Handle Compat32 ABI.
 
         let mut ptr = self.stack_pointer as *mut usize;
 

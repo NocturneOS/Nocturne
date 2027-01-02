@@ -111,9 +111,9 @@ const _: &[()] = &[
     assert!(core::mem::offset_of!(Thread, stack.stack_pointer) == 12),
     assert!(core::mem::offset_of!(Thread, stack.stack_addr) == 16),
     assert!(core::mem::offset_of!(Thread, stack.stack_size) == 20),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x28),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x28),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == 0x2C),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x2c),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x2c),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == 0x30),
 ];
 
 #[cfg(target_arch = "x86_64")]
@@ -125,9 +125,9 @@ const _: &[()] = &[
     assert!(core::mem::offset_of!(Thread, stack.stack_pointer) == 0x18),
     assert!(core::mem::offset_of!(Thread, stack.stack_addr) == 0x20),
     assert!(core::mem::offset_of!(Thread, stack.stack_size) == 0x28),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x50),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x50),
-    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == 0x58),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region) == 0x58),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.fxsave_region) == 0x58),
+    assert!(core::mem::offset_of!(Thread, arch_specific_region.tss_kernel_stack) == 0x60),
     ];
 
 // impl Drop for Thread {

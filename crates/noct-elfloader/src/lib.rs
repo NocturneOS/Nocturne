@@ -1,7 +1,7 @@
 #![no_std]
 
 use noct_elf::load::LoadInfo;
-use noct_mem::paging::PageFlags;
+use noct_mem::{addrspace_manager::abi::ProcessAbi, paging::PageFlags};
 
 use alloc::{string::ToString, sync::Arc};
 use elf::endian::LittleEndian;
@@ -47,15 +47,18 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
     }
 
     // TODO: Add backward-compatibility (running x86 progs on x64) support.
-    #[cfg(any(target_arch = "x86_64"))]
-    {
-        use elf::abi::*;
+    // #[cfg(any(target_arch = "x86_64"))]
+    // {
+    //     use elf::abi::*;
 
-        if matches!(elf.ehdr.e_machine, EM_386) {
-            // But currently I didn't implement the compatibility layer/support.
-            return Err(LoadError::UnsupportedArchitecture);
-        }
-    }
+    //     if matches!(elf.ehdr.e_machine, EM_386) {
+    //         // But currently I didn't implement the compatibility layer/support.
+    //         return Err(LoadError::UnsupportedArchitecture);
+    //     }
+    // }
+
+    let is_32_bit = matches!(elf.ehdr.e_machine, elf::abi::EM_386);
+    qemu_log!("32-bit binary: {is_32_bit:?}");
 
     // x86-family system allows executing x86 binaries.
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -72,7 +75,11 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
     // Turn interrupts off.
     let il = noct_sync::interrupt_locker::InterruptLocker::lock();
 
-    let proc = noct_sched::create_process_inherit(path);
+    let proc = noct_sched::create_process_inherit(path, if is_32_bit {
+        ProcessAbi::Compat32
+    } else {
+        ProcessAbi::Native
+    });
 
     //////
 
