@@ -71,7 +71,7 @@ pub fn find() -> Result<IoApic, IoApicError> {
         ioapic.io_apic_address as _,
         ioapic.io_apic_address as _,
         4096,
-        PageFlags::Writeable,
+        PageFlags::Writeable | PageFlags::CacheDisable,
     );
 
     Ok(IoApic {
