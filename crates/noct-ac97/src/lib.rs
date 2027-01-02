@@ -96,6 +96,8 @@ pub struct Ac97Card {
 
     sample_rate: AtomicU16,
     busy: AtomicBool,
+
+    volume: AtomicU16,
 }
 
 unsafe impl Sync for Ac97Card {}
@@ -205,6 +207,7 @@ impl Ac97Card {
             } else {
                 DEFAULT_RATE
             }),
+            volume: AtomicU16::new((100 << 8) | 100),  // 100% L, 100% R
             busy: AtomicBool::new(false),
         };
 

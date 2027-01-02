@@ -38,6 +38,10 @@ impl HdaCard {
     pub fn set_volume(&self, left: u8, right: u8) -> HdaResult<()> {
         let left = left.min(100);
         let right = right.min(100);
+
+        self.volume
+            .store(((left as u16) << 8) | right as u16, Ordering::Relaxed);
+
         let paths = self.output_paths.lock();
 
         for path in paths.iter() {
@@ -99,6 +103,7 @@ impl HdaCard {
 
         let mut stream = self.stream.lock();
         stream.set_format(&self.mmio, format, rate);
+        self.sample_rate.store(rate, Ordering::Relaxed);
 
         Ok(())
     }
@@ -165,6 +170,16 @@ impl AudioDevice for HdaAudioDevice {
         if let Err(error) = self.0.stop_stream() {
             qemu_log!("Intel HDA: failed to stop stream: {error:?}");
         }
+    }
+    
+    fn get_volume(&self) -> (u8, u8) {
+        let volume = self.0.volume.load(Ordering::Relaxed);
+
+        ((volume >> 8) as u8, volume as u8)
+    }
+
+    fn get_rate(&self) -> u32 {
+        self.0.sample_rate.load(Ordering::Relaxed)
     }
 }
 

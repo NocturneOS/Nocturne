@@ -25,6 +25,8 @@ pub trait AudioDevice: Send + Sync {
     fn open(&self);
     fn set_volume(&self, l: u8, r: u8);
     fn set_rate(&self, rate: u32);
+    fn get_volume(&self) -> (u8, u8);
+    fn get_rate(&self) -> u32;
     fn write(&self, data: &[u8]);
     fn name(&self) -> &str;
     fn close(&self);

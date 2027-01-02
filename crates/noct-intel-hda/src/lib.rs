@@ -11,7 +11,7 @@ pub mod stream;
 pub mod verb;
 
 use alloc::{vec, vec::Vec};
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
 
 use noct_cpu::CPURegisters;
 use noct_interrupts::handler::register_interrupt_handler;
@@ -83,6 +83,9 @@ pub struct HdaCard {
     stream: spin::Mutex<OutputStream>,
     stream_completion: StreamCompletion,
     playback_busy: AtomicBool,
+
+    volume: AtomicU16,
+    sample_rate: AtomicU32,
 }
 
 impl HdaCard {
@@ -191,6 +194,9 @@ impl HdaCard {
             stream: spin::Mutex::new(stream),
             stream_completion: StreamCompletion::new(),
             playback_busy: AtomicBool::new(false),
+
+            volume: AtomicU16::new((100 << 8) | 100),
+            sample_rate: AtomicU32::new(DEFAULT_SAMPLE_RATE),
         };
 
         Ok(this)

@@ -31,6 +31,8 @@ impl AudioDevice for Ac97Card {
         let left = left.min(100) as u32;
         let right = right.min(100) as u32;
 
+        self.volume.store(((left << 8) | right) as _, Ordering::Relaxed);
+
         let left_master = ((100 - left) * 63 / 100) as u8;
         let right_master = ((100 - right) * 63 / 100) as u8;
         let left_pcm = ((100 - left) * 31 / 100) as u8;
@@ -74,6 +76,18 @@ impl AudioDevice for Ac97Card {
         self.stop();
         let _ = self.reset_channel();
         self.clear_status();
+    }
+    
+    fn get_volume(&self) -> (u8, u8) {
+        let vol = self.volume.load(Ordering::Relaxed);
+
+        let (l, r) = ((vol >> 8) & 0xff, vol & 0xff);
+
+        (l as u8, r as u8)
+    }
+    
+    fn get_rate(&self) -> u32 {
+        self.sample_rate.load(Ordering::Relaxed) as _
     }
 }
 
