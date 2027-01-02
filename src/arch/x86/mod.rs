@@ -154,7 +154,7 @@ pub fn post_init(boot: &BootInformation) {
 
     noct_tools::without_interrupts::without_interrupts(|| {
         if let Err(e) = noct_acpi::init() {
-            panic!("ACPI initialization failed! ({e:?})");
+            qemu_log!("ACPI initialization failed! ({e:?})");
         };
 
         noct_apic::init();
