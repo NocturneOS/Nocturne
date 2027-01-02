@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod bdl;
+pub mod device;
 mod dma;
 
 use core::{
@@ -13,7 +14,6 @@ use core::{
 };
 
 use alloc::boxed::Box;
-use noct_audio::AudioDevice;
 use noct_ioport::IOPort;
 use noct_logger::qemu_log;
 use noct_pci::{bar::BARType, device::PCIDevice};
@@ -460,91 +460,10 @@ impl Ac97Card {
 
         Ok(())
     }
-
-    fn acquire_playback(&self) -> PlaybackGuard<'_> {
-        while self
-            .busy
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            noct_sched::yield_now();
-        }
-
-        PlaybackGuard(&self.busy)
-    }
-}
-
-impl AudioDevice for Ac97Card {
-    fn open(&self) {
-        qemu_log!("AC'97: opened");
-
-        self.clear_status();
-    }
-
-    /// Volume is in range 0 - 100.
-    fn set_volume(&self, left: u8, right: u8) {
-        let left = left.min(100) as u32;
-        let right = right.min(100) as u32;
-
-        let left_master = ((100 - left) * 63 / 100) as u8;
-        let right_master = ((100 - right) * 63 / 100) as u8;
-        let left_pcm = ((100 - left) * 31 / 100) as u8;
-        let right_pcm = ((100 - right) * 31 / 100) as u8;
-
-        self.set_master_volume(left_master, right_master, false);
-        self.set_pcm_volume(left_pcm, right_pcm, false);
-    }
-
-    fn set_rate(&self, rate: u32) {
-        let Ok(rate) = u16::try_from(rate) else {
-            qemu_log!("AC'97: invalid sample rate {rate}");
-            return;
-        };
-
-        match self.set_sample_rate(rate) {
-            Ok(()) => {
-                qemu_log!("AC'97: sample rate set to {rate} Hz");
-            }
-            Err(error) => {
-                qemu_log!("AC'97: cannot set sample rate {rate}: {error:?}");
-            }
-        }
-    }
-
-    fn write(&self, data: &[u8]) {
-        if let Err(error) = self.playback(data) {
-            qemu_log!("AC'97: playback failed: {error:?}");
-        }
-    }
-
-    fn name(&self) -> &str {
-        "AC'97"
-    }
-
-    fn close(&self) {
-        qemu_log!("AC'97: closed");
-
-        let _guard = self.acquire_playback();
-
-        self.stop();
-        let _ = self.reset_channel();
-        self.clear_status();
-    }
-}
-
-struct PlaybackGuard<'a>(&'a AtomicBool);
-
-impl Drop for PlaybackGuard<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
-    }
 }
 
 pub fn init() -> Result<(), Ac97Error> {
     let card = Ac97Card::new()?;
-
-    //card.set_volume(100, 100);
-    //card.set_sample_rate(44100).expect("Failed to set sample rate");
 
     let id = noct_audio::register_device(Box::new(card));
 
