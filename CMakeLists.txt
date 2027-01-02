@@ -294,6 +294,19 @@ add_custom_target(
 	DEPENDS iso
 )
 
+if(NOCTURNE_ARCH STREQUAL "x86_64")
+	add_custom_target(
+		run_uefi
+		COMMAND cp /usr/share/OVMF/x64/OVMF_VARS.4m.fd ./OVMF_VARS.fd && 
+				${QEMU}
+				${QEMU_FLAGS}
+				-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/x64/OVMF_CODE.4m.fd
+				-drive if=pflash,format=raw,file=./OVMF_VARS.fd
+		USES_TERMINAL
+		DEPENDS iso
+	)
+endif()
+
 add_custom_target(
 	debug
 	COMMAND ${QEMU} ${QEMU_FLAGS} -s -S
