@@ -15,9 +15,8 @@ use crate::{
     error::{ATAResult, AtaError},
     flags::{ATA_SR_BSY, ATA_SR_DF, ATA_SR_DRQ, ATA_SR_ERR},
     regs::{
-        ATA_REG_ALTSTATUS, ATA_REG_COMMAND, ATA_REG_CONTROL, ATA_REG_DATA, ATA_REG_ERROR,
-        ATA_REG_HDDEVSEL, ATA_REG_LBA0, ATA_REG_LBA1, ATA_REG_LBA2, ATA_REG_SECCOUNT0,
-        ATA_REG_STATUS,
+        ATA_REG_COMMAND, ATA_REG_DATA, ATA_REG_ERROR, ATA_REG_HDDEVSEL, ATA_REG_LBA0, ATA_REG_LBA1,
+        ATA_REG_LBA2, ATA_REG_SECCOUNT0, ATA_REG_STATUS,
     },
 };
 
@@ -61,12 +60,32 @@ pub enum ATADrive {
     Slave,
 }
 
-fn soft_reset(io: u16) {
-    unsafe { outb(io + ATA_REG_CONTROL, 0x04) };
+// Primary 0x1F0–0x1F7   (Command Block)
+// Primary 0x3F6         (Control Block)
+// Secondary 0x170–0x177 (Command Block)
+// Secondary 0x376       (Control Block)
+//
+// Command block used for commands/data
+// Control block used for drive resets / interrupt control
+fn control_port(io: u16) -> u16 {
+    match io {
+        0x1F0 => 0x3F6,
+        0x170 => 0x376,
+        _ => io + 0x0C,
+    }
+}
+
+fn soft_reset(io: u16) -> ATAResult<()> {
+    let control = control_port(io);
+
+    unsafe { outb(control, 0x04) };
 
     ide_400ns_delay(io);
 
-    unsafe { outb(io + ATA_REG_CONTROL, 0) };
+    unsafe { outb(control, 0) };
+
+    ide_400ns_delay(io);
+    ide_wait_not_busy(io, 65535)
 }
 
 #[inline]
@@ -85,11 +104,14 @@ fn ide_select_drive(bus: ATABus, drive: ATADrive) {
 
 #[inline]
 fn ide_400ns_delay(io: u16) {
+    // CONTROL + 0 = ALTSTATUS
+    let altstatus = control_port(io);
+
     unsafe {
-        inb(io + ATA_REG_ALTSTATUS);
-        inb(io + ATA_REG_ALTSTATUS);
-        inb(io + ATA_REG_ALTSTATUS);
-        inb(io + ATA_REG_ALTSTATUS);
+        inb(altstatus);
+        inb(altstatus);
+        inb(altstatus);
+        inb(altstatus);
     }
 }
 
@@ -169,7 +191,7 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
 
     qemu_log!("Identifying {bus:?} {drive:?}");
 
-    soft_reset(io);
+    soft_reset(io)?;
     ide_select_drive(bus, drive);
 
     unsafe {
