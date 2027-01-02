@@ -6,6 +6,7 @@ pub enum AtaError {
     TimedOut,
     NoDrive,
     ErrorSet(u8),
+    InvalidResponse,
 }
 
 #[derive(Debug, Clone)]

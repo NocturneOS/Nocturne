@@ -2,8 +2,6 @@
 
 extern crate alloc;
 
-use core::hint::spin_loop;
-
 use alloc::{boxed::Box, vec};
 use noct_cpu::CPURegisters;
 use noct_interrupts::handler::register_interrupt_handler;
@@ -95,11 +93,39 @@ fn ide_400ns_delay(io: u16) {
     }
 }
 
+fn ide_wait_not_busy(io: u16, mut timeout: usize) -> ATAResult<()> {
+    loop {
+        let status = unsafe { inb(io + ATA_REG_STATUS) };
+
+        if (status & ATA_SR_BSY) == 0 {
+            return Ok(());
+        }
+
+        if timeout == 0 {
+            return Err(AtaError::TimedOut);
+        }
+
+        timeout -= 1;
+
+        core::hint::spin_loop();
+    }
+}
+
 fn ide_poll_drq(io: u16, mut timeout: usize) -> ATAResult<()> {
     loop {
         let status = unsafe { inb(io + ATA_REG_STATUS) };
 
-        if (status & ATA_SR_ERR) != 0 || (status & ATA_SR_DF) != 0 {
+        if (status & ATA_SR_BSY) != 0 {
+            if timeout == 0 {
+                return Err(AtaError::TimedOut);
+            }
+
+            timeout -= 1;
+            core::hint::spin_loop();
+            continue;
+        }
+
+        if (status & (ATA_SR_ERR | ATA_SR_DF)) != 0 {
             return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
         }
 
@@ -117,26 +143,16 @@ fn ide_poll_drq(io: u16, mut timeout: usize) -> ATAResult<()> {
     }
 }
 
-fn ide_poll_bsy(io: u16, mut timeout: usize) -> ATAResult<()> {
-    loop {
-        let status = unsafe { inb(io + ATA_REG_STATUS) };
+fn ide_poll_bsy(io: u16, timeout: usize) -> ATAResult<()> {
+    ide_wait_not_busy(io, timeout)?;
 
-        if (status & ATA_SR_ERR) != 0 || (status & ATA_SR_DF) != 0 {
-            return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
-        }
+    let status = unsafe { inb(io + ATA_REG_STATUS) };
 
-        if (status & ATA_SR_BSY) == 0 {
-            return Ok(());
-        }
-
-        if timeout == 0 {
-            return Err(AtaError::TimedOut);
-        }
-
-        timeout -= 1;
-
-        core::hint::spin_loop();
+    if (status & (ATA_SR_ERR | ATA_SR_DF)) != 0 {
+        return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
     }
+
+    Ok(())
 }
 
 fn ide_poll(io: u16) -> ATAResult<()> {
@@ -167,7 +183,10 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
         outb(io + ATA_REG_COMMAND, ATA_CMD_IDENTIFY);
     }
 
-    ide_poll_bsy(io, 65535)?;
+    // ATAPI devices abort ATA IDENTIFY and leave the ATAPI signature.
+    // So just wait until it's not busy.
+    ide_400ns_delay(io);
+    ide_wait_not_busy(io, 65535)?;
 
     let status = unsafe { inb(io + ATA_REG_STATUS) };
 
@@ -212,19 +231,27 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
                 },
                 identity,
                 block_capacity: None,
+                block_size: 2048,
                 diskman_id: Some(noct_diskman::generate_new_id("ata")),
             };
 
-            let size = atapi::read_medium_capacity(&drive)
-                .map(|x| x.0)
-                .unwrap_or_default();
+            let (capacity, block_size) = match atapi::read_medium_capacity(&drive) {
+                Ok((last_lba, block_size)) => (
+                    last_lba.saturating_add(1),
+                    if block_size == 0 { 2048 } else { block_size },
+                ),
+                Err(_) => (0, 2048),
+            };
 
-            qemu_log!("Size: {size:?}");
+            qemu_log!("Capacity: {capacity} blocks of {block_size} bytes");
 
-            drive.block_capacity = Some(size);
+            drive.block_capacity = Some(capacity);
+            drive.block_size = block_size;
 
             return Ok(drive);
         }
+
+        return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
     }
 
     if status != 0 {
@@ -238,6 +265,7 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
         }
 
         let identity: info::ATADriveInfo = ide_buf.try_into().unwrap();
+        let block_size = identity.sector_size();
 
         return Ok(AtaPhysicalDrive {
             bus,
@@ -250,6 +278,7 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
             },
             identity,
             block_capacity: None,
+            block_size,
             diskman_id: Some(noct_diskman::generate_new_id("ata")),
         });
     }
@@ -273,7 +302,7 @@ fn check_all() {
                         drv.info().serial()
                     );
 
-                    qemu_log!("Sector size: {:?}", drv.info().sector_size());
+                    qemu_log!("Sector size: {:?}", drv.block_size);
 
                     // {
                     //     if drv.info().is_removable_media_device() {
@@ -309,7 +338,7 @@ pub fn init() {
     register_interrupt_handler(0x20 + 15, secondary_bus_irq);
 
     dma::init()
-        .inspect_err(|e| {
+        .inspect_err(|_| {
             qemu_log!("ATA DMA initialization failed. Falling back to PIO");
         })
         .ok();

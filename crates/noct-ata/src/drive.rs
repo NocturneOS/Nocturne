@@ -25,6 +25,7 @@ pub struct AtaPhysicalDrive {
     pub(super) prdt: Option<Prdt>,
     pub(super) diskman_id: Option<String>,
     pub(super) block_capacity: Option<usize>,
+    pub(super) block_size: usize,
 }
 
 impl AtaPhysicalDrive {
@@ -44,23 +45,22 @@ impl AtaPhysicalDrive {
         DMA_IO_PORT.get().map(|base| IOPort::new(base + offset))
     }
 
+    fn can_use_dma(&self) -> bool {
+        self.identity.is_dma_supported() && self.prdt.is_some() && self.dma_io_port().is_some()
+    }
+
     pub fn read(&mut self, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
         // qemu_log!("Reading from drive {} at LBA {} with length {} bytes", self.diskman_id.as_deref().unwrap_or("<unknown>"), lba, output.len());
 
         if self.is_packet {
-            // ATAPI DMA is only usable when the device advertises it and the
-            // bus-master controller/PRD table are available.
-            if self.identity.is_dma_supported()
-                && self.prdt.is_some()
-                && self.dma_io_port().is_some()
-            {
+            if self.can_use_dma() {
                 return super::dma::read_atapi(self, lba, output);
             }
 
             return super::atapi::read_sectors(self, lba as u32, output);
         }
 
-        if self.identity.is_dma_supported() {
+        if self.can_use_dma() {
             super::dma::ATADMA { drive: self }.read(lba, output)
         } else {
             super::pio::ATAPIO { drive: self }.read(lba, output)
@@ -82,7 +82,7 @@ impl AtaPhysicalDrive {
             return Err(AtaIoError::UnsupportedOperation);
         }
 
-        if self.identity.is_dma_supported() {
+        if self.can_use_dma() {
             super::dma::ATADMA { drive: self }.write(lba, input)
         } else {
             super::pio::ATAPIO { drive: self }.write(lba, input)
@@ -97,7 +97,7 @@ fn conv_io(e: AtaIoError) -> DiskManError {
         AtaIoError::ControllerError(ata_error) => match ata_error {
             AtaError::TimedOut => DiskManError::TimedOut,
             AtaError::NoDrive => DiskManError::DiskNotFound,
-            AtaError::ErrorSet(e) => todo!("Handle ATA controller error: {e:?}"),
+            AtaError::ErrorSet(_) | AtaError::InvalidResponse => DiskManError::IOError,
         },
         AtaIoError::UnsupportedOperation => DiskManError::UnsupportedOperation,
         AtaIoError::DMAControllerNotInitialized => DiskManError::IOError,
@@ -126,11 +126,11 @@ impl noct_diskman::drive::Drive for AtaPhysicalDrive {
             return Some(cap as _);
         }
 
-        Some(self.info().max_lba())
+        Some(self.info().max_lba().saturating_add(1))
     }
 
     fn block_size(&self) -> Option<usize> {
-        Some(self.info().sector_size() as _)
+        Some(self.block_size)
     }
 
     fn buffer_address_alignment(&self) -> usize {
@@ -178,7 +178,7 @@ impl noct_diskman::drive::Drive for AtaPhysicalDrive {
                     _ => DiskManError::UnsupportedOperation,
                 })
             }
-            _ => Err(DiskManError::UnsupportedOperation)
+            _ => Err(DiskManError::UnsupportedOperation),
         }
     }
 }
