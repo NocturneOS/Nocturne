@@ -1,4 +1,4 @@
-use core::sync::atomic::{Ordering, fence};
+use core::sync::atomic::{AtomicBool, AtomicU8, Ordering, fence};
 
 use noct_dma::{DmaError, DmaMemory};
 use noct_logger::qemu_log;
@@ -53,13 +53,67 @@ const BDL_ENTRY_SIZE: usize = AUDIO_BUFFER_SIZE / BDLS_COUNT;
 
 const STREAM_RESET_TIMEOUT_MS: u128 = 100;
 const PLAYBACK_EXTRA_TIMEOUT_MS: u128 = 1_000;
-const SAMPLE_RATE: u64 = 48_000;
 const BYTES_PER_FRAME: u64 = 4;
+
+pub struct StreamCompletion {
+    complete: AtomicBool,
+    status: AtomicU8,
+}
+
+impl StreamCompletion {
+    pub const fn new() -> Self {
+        Self {
+            complete: AtomicBool::new(false),
+            status: AtomicU8::new(0),
+        }
+    }
+
+    pub fn clear(&self) {
+        self.complete.store(false, Ordering::Release);
+        self.status.store(0, Ordering::Relaxed);
+    }
+
+    pub fn complete(&self, status: u8) {
+        self.status.store(status, Ordering::Relaxed);
+        self.complete.store(true, Ordering::Release);
+    }
+
+    fn wait(&self, active_len: usize, sample_rate: u32) -> HdaResult<()> {
+        let expected_ms = (active_len as u64).saturating_mul(1000)
+            / (sample_rate.max(1) as u64 * BYTES_PER_FRAME);
+        let timeout_ms = expected_ms as u128 + PLAYBACK_EXTRA_TIMEOUT_MS;
+        let start = uptime_millis();
+
+        while !self.complete.load(Ordering::Acquire) {
+            if timed_out(start, timeout_ms) {
+                qemu_log!("HDA: playback timed out");
+                return Err(Error::Timeout);
+            }
+
+            noct_sched::yield_now();
+        }
+
+        let status = self.status.load(Ordering::Acquire);
+
+        if (status & (sd_sts::DESC_ERR | sd_sts::FIFO_ERR)) != 0 {
+            qemu_log!("HDA: stream error status {status:#x}");
+            return Err(Error::StreamError(status));
+        }
+
+        if (status & sd_sts::COMPLETE) == 0 {
+            qemu_log!("HDA: unexpected stream status {status:#x}");
+            return Err(Error::StreamError(status));
+        }
+
+        Ok(())
+    }
+}
 
 pub struct OutputStream {
     descriptor_index: usize,
     stream_id: u8,
     format: StreamFormat,
+    sample_rate: u32,
     bdl: DmaMemory,
     buffer: DmaMemory,
 }
@@ -70,6 +124,7 @@ impl OutputStream {
         descriptor_index: usize,
         stream_id: u8,
         format: StreamFormat,
+        sample_rate: u32,
     ) -> HdaResult<Self> {
         let bdl = DmaMemory::zeroed(MAX_BDL_ENTRIES * BdlEntry::SIZE)?;
         let buffer = DmaMemory::zeroed(AUDIO_BUFFER_SIZE)?;
@@ -78,6 +133,7 @@ impl OutputStream {
             descriptor_index,
             stream_id,
             format,
+            sample_rate,
             bdl,
             buffer,
         };
@@ -85,15 +141,27 @@ impl OutputStream {
         // ...
 
         stream.fill_bdls(BDLS_COUNT - 1)?;
-        stream.stop(mmio)?;
-        stream.reset(mmio)?;
-        stream.clear_status(mmio);
+        stream.stop_playback(mmio)?;
         stream.configure(mmio, AUDIO_BUFFER_SIZE as u32, (BDLS_COUNT - 1) as u16);
 
         Ok(stream)
     }
 
-    pub fn play_block(&mut self, mmio: &MmioRegion, data: &[u8]) -> HdaResult<()> {
+    pub fn set_format(&mut self, mmio: &MmioRegion, format: StreamFormat, sample_rate: u32) {
+        self.format = format;
+        self.sample_rate = sample_rate;
+        mmio.write16(
+            StreamReg::FORMAT.offset(self.descriptor_index),
+            format.raw(),
+        );
+    }
+
+    pub fn play_block(
+        &mut self,
+        mmio: &MmioRegion,
+        completion: &StreamCompletion,
+        data: &[u8],
+    ) -> HdaResult<()> {
         if data.is_empty() {
             return Ok(());
         }
@@ -103,9 +171,8 @@ impl OutputStream {
         let last = entries - 1;
         let active_len = entries * BDL_ENTRY_SIZE;
 
-        self.stop(mmio)?;
-        self.reset(mmio)?;
-        self.clear_status(mmio);
+        self.stop_playback(mmio)?;
+        completion.clear();
 
         self.copy_to_buffer(data, block_len, active_len);
         self.fill_bdls(last)?;
@@ -118,12 +185,17 @@ impl OutputStream {
             self.stream_control(true),
         );
 
-        self.wait_for_completion(mmio, active_len)?;
+        completion.wait(active_len, self.sample_rate)?;
 
+        self.stop_playback(mmio)?;
+
+        Ok(())
+    }
+
+    pub fn stop_playback(&self, mmio: &MmioRegion) -> HdaResult<()> {
         self.stop(mmio)?;
         self.reset(mmio)?;
         self.clear_status(mmio);
-
         Ok(())
     }
 
@@ -146,7 +218,7 @@ impl OutputStream {
         let mut value = (self.stream_id as u32 & 0x0F) << sd_ctl::STREAM_TAG_SHIFT;
 
         if running {
-            value |= sd_ctl::DMA_START;
+            value |= sd_ctl::DMA_START | sd_ctl::IOCE;
         }
 
         value
@@ -248,30 +320,4 @@ impl OutputStream {
         }
     }
 
-    fn wait_for_completion(&self, mmio: &MmioRegion, active_len: usize) -> HdaResult<()> {
-        let expected_ms =
-            (active_len as u64).saturating_mul(1000) / (SAMPLE_RATE * BYTES_PER_FRAME);
-        let timeout_ms = expected_ms as u128 + PLAYBACK_EXTRA_TIMEOUT_MS;
-        let start = uptime_millis();
-
-        loop {
-            let status = mmio.read8(StreamReg::STS.offset(self.descriptor_index));
-
-            if (status & (sd_sts::DESC_ERR | sd_sts::FIFO_ERR)) != 0 {
-                qemu_log!("HDA: stream error status {status:#x}");
-                return Err(Error::StreamError(status));
-            }
-
-            if (status & sd_sts::COMPLETE) != 0 {
-                return Ok(());
-            }
-
-            if timed_out(start, timeout_ms) {
-                qemu_log!("HDA: playback timed out");
-                return Err(Error::Timeout);
-            }
-
-            noct_sched::yield_now();
-        }
-    }
 }

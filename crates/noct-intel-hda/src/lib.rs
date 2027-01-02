@@ -3,6 +3,7 @@
 extern crate alloc;
 
 pub mod codec;
+pub mod device;
 pub mod error;
 pub mod regs;
 pub mod ring;
@@ -26,11 +27,11 @@ use crate::{
     },
     error::{Error, HdaResult},
     regs::{
-        ControllerReg, OUTPUT_STREAM_BASE_INDEX, corbctl, gcap, gctl, int, rirbctl, rirbsts,
-        rirbwp, statests,
+        ControllerReg, OUTPUT_STREAM_BASE_INDEX, StreamReg, corbctl, gcap, gctl, int, rirbctl,
+        rirbsts, rirbwp, sd_sts, statests,
     },
     ring::{Corb, Rirb},
-    stream::{AUDIO_BUFFER_SIZE, OutputStream},
+    stream::{OutputStream, StreamCompletion},
     verb::{Parameter, Verb4, Verb12, get_parameter, verb_12, verb_4},
 };
 
@@ -41,6 +42,7 @@ const RESET_TIMEOUT_MS: u128 = 100;
 const VERB_TIMEOUT_MS: u128 = 1_000;
 
 const PLAYBACK_STREAM_ID: u8 = 1;
+const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 
 // 48 kHz, 16-bit, stereo PCM.
 const DEFAULT_STREAM_FORMAT: StreamFormat = StreamFormat((2 - 1) | (1 << 4));
@@ -79,6 +81,7 @@ pub struct HdaCard {
     output_paths: spin::Mutex<Vec<OutputPath>>,
 
     stream: spin::Mutex<OutputStream>,
+    stream_completion: StreamCompletion,
     playback_busy: AtomicBool,
 }
 
@@ -157,7 +160,9 @@ impl HdaCard {
 
         mmio.write32(
             ControllerReg::INTCTL.raw(),
-            int::GLOBAL_ENABLE | int::CONTROLLER_ENABLE,
+            int::GLOBAL_ENABLE
+                | int::CONTROLLER_ENABLE
+                | (1u32 << OUTPUT_STREAM_BASE_INDEX),
         );
 
         let stream = OutputStream::new(
@@ -165,6 +170,7 @@ impl HdaCard {
             OUTPUT_STREAM_BASE_INDEX,
             PLAYBACK_STREAM_ID,
             DEFAULT_STREAM_FORMAT,
+            DEFAULT_SAMPLE_RATE,
         )?;
 
         let this = Self {
@@ -183,6 +189,7 @@ impl HdaCard {
             output_paths: spin::Mutex::new(Vec::new()),
 
             stream: spin::Mutex::new(stream),
+            stream_completion: StreamCompletion::new(),
             playback_busy: AtomicBool::new(false),
         };
 
@@ -531,37 +538,6 @@ impl HdaCard {
         Ok(())
     }
 
-    pub fn playback(&self, data: &[u8]) -> HdaResult<()> {
-        if data.is_empty() {
-            return Ok(());
-        }
-
-        let _guard = self.acquire_playback();
-        let mut stream = self.stream.lock();
-        let mut loaded = 0;
-
-        while loaded < data.len() {
-            let end = (loaded + AUDIO_BUFFER_SIZE).min(data.len());
-
-            stream.play_block(&self.mmio, &data[loaded..end])?;
-            loaded = end;
-        }
-
-        Ok(())
-    }
-
-    fn acquire_playback(&self) -> PlaybackGuard<'_> {
-        while self
-            .playback_busy
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            noct_sched::yield_now();
-        }
-
-        PlaybackGuard(&self.playback_busy)
-    }
-
     fn handle_interrupt(&self) {
         let interrupt_status = self.mmio.read32(ControllerReg::INTSTS.raw());
 
@@ -587,20 +563,20 @@ impl HdaCard {
                 }
             }
         }
+
+        if (interrupt_status & (1u32 << OUTPUT_STREAM_BASE_INDEX)) != 0 {
+            let status_offset = StreamReg::STS.offset(OUTPUT_STREAM_BASE_INDEX);
+            let status = self.mmio.read8(status_offset);
+
+            self.mmio.write8(status_offset, status & sd_sts::INT_MASK);
+            self.stream_completion.complete(status);
+        }
     }
 }
 
 extern "C" fn irq_handler(_regs: &mut CPURegisters) {
     if let Some(card) = HDA_CARD.get() {
         card.handle_interrupt();
-    }
-}
-
-struct PlaybackGuard<'a>(&'a AtomicBool);
-
-impl Drop for PlaybackGuard<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -620,10 +596,16 @@ pub fn init() -> Result<(), Error> {
         card.find_afg(codec_nr as u8)?;
     }
 
-    qemu_log!(
-        "Found {} suitable output paths.",
-        card.output_paths.lock().len()
-    );
+    let output_count = card.output_paths.lock().len();
+    qemu_log!("Found {output_count} suitable output paths.");
+
+    if output_count == 0 {
+        qemu_log!("Intel HDA: no output paths; not registering audio device");
+        return Ok(());
+    }
+
+    let id = device::register(card);
+    qemu_log!("Intel HDA initialized successfully (audio device #{id})");
 
     Ok(())
 }

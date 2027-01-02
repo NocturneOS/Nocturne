@@ -167,6 +167,7 @@ impl StreamReg {
 pub mod sd_ctl {
     pub const STREAM_RESET: u32 = 0x01;
     pub const DMA_START: u32 = 0x02;
+    pub const IOCE: u32 = 1 << 2;
     pub const STRIPE_SHIFT: u32 = 16;
     pub const STRIPE_MASK: u32 = 0x3 << STRIPE_SHIFT;
     pub const TRAFFIC_PRIORITY: u32 = 1 << 18;

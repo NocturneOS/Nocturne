@@ -304,6 +304,33 @@ impl StreamFormatCapabilities {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AmpCapabilities(pub u32);
+
+impl AmpCapabilities {
+    pub const OFFSET_MASK: u32 = 0x7F;
+    pub const NUM_STEPS_SHIFT: u32 = 8;
+    pub const NUM_STEPS_MASK: u32 = 0x7F;
+    pub const STEP_SIZE_SHIFT: u32 = 16;
+    pub const STEP_SIZE_MASK: u32 = 0x7F;
+    pub const MUTE: u32 = 1 << 31;
+
+    pub const fn offset(self) -> u8 {
+        (self.0 & Self::OFFSET_MASK) as u8
+    }
+
+    pub const fn num_steps(self) -> u8 {
+        ((self.0 >> Self::NUM_STEPS_SHIFT) & Self::NUM_STEPS_MASK) as u8
+    }
+
+    pub const fn step_size(self) -> u8 {
+        ((self.0 >> Self::STEP_SIZE_SHIFT) & Self::STEP_SIZE_MASK) as u8
+    }
+
+    pub const fn has_mute(self) -> bool {
+        (self.0 & Self::MUTE) != 0
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PinCapabilities(pub u32);
 
 impl PinCapabilities {
