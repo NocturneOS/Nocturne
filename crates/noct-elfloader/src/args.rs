@@ -91,44 +91,45 @@ impl LaunchArgs {
 
         let (args_bytes, args_offsets) = self.assemble_args();
         let (env_bytes, env_offsets) = self.assemble_envs();
-        
+
         // Header (argc, argv, envp) + pointer arrays with their NULL terminators.
         let word_size = abi.word_size();
-        let argv_array_offset = 3 * word_size;   // Magic number: 3 components - argc, argv, envp
+        let argv_array_offset = 3 * word_size; // Magic number: 3 components - argc, argv, envp
         let argv_array_size = (args_offsets.len() + 1) * word_size;
         let envp_array_offset = argv_array_offset + argv_array_size;
         let envp_array_size = (env_offsets.len() + 1) * word_size;
         let strings_offset = envp_array_offset + envp_array_size;
-        
+
         let data_size = strings_offset + args_bytes.len() + env_bytes.len();
         let total_size = data_size.next_multiple_of(STACK_ALIGNMENT);
-        
+
         let stack_pointer = user_space_top
             .checked_sub(total_size)
             .ok_or(Error::MemoryError)?;
 
         let mut buf = vec![0u8; total_size];
 
-        let write_usize = |buf: &mut [u8], offset: usize, value: usize| {
-            buf[offset..offset + word_size].copy_from_slice(&value.to_ne_bytes()[..word_size]);
+        let write_word = |buf: &mut [u8], offset: usize, value: usize| match abi {
+            ProcessAbi::Native => {
+                let bytes = value.to_ne_bytes();
+                buf[offset..offset + bytes.len()].copy_from_slice(&bytes);
+            }
+            ProcessAbi::Compat32 => {
+                debug_assert!(value <= u32::MAX as usize);
+                
+                let bytes = (value as u32).to_ne_bytes();
+                buf[offset..offset + bytes.len()].copy_from_slice(&bytes);
+            }
         };
 
         // Header.
-        write_usize(&mut buf, 0, args_offsets.len());
-        write_usize(
-            &mut buf,
-            word_size,
-            stack_pointer + argv_array_offset,
-        );
-        write_usize(
-            &mut buf,
-            2 * word_size,
-            stack_pointer + envp_array_offset,
-        );
+        write_word(&mut buf, 0, args_offsets.len());
+        write_word(&mut buf, word_size, stack_pointer + argv_array_offset);
+        write_word(&mut buf, 2 * word_size, stack_pointer + envp_array_offset);
 
         // argv pointer array + NULL terminator.
         for (i, offset) in args_offsets.iter().enumerate() {
-            write_usize(
+            write_word(
                 &mut buf,
                 argv_array_offset + i * word_size,
                 stack_pointer + strings_offset + *offset,
@@ -137,7 +138,7 @@ impl LaunchArgs {
 
         // envp pointer array + NULL terminator (already zeroed by vec![]).
         for (i, offset) in env_offsets.iter().enumerate() {
-            write_usize(
+            write_word(
                 &mut buf,
                 envp_array_offset + i * word_size,
                 stack_pointer + strings_offset + args_bytes.len() + *offset,
@@ -151,17 +152,21 @@ impl LaunchArgs {
 
         // IMPORTANT: `create_thread` pushes the slice in order onto a downward-growing
         // stack, so reverse the words to get the desired ascending layout.
-        Ok(buf.chunks_exact(word_size)
+        Ok(buf
+            .chunks_exact(word_size)
             .rev()
             .map(|chunk| {
                 // let bytes: [u8; size_of::<usize>()] =
                 //     chunk.try_into().expect("word-sized chunk");
                 match abi {
-                    ProcessAbi::Native => usize::from_ne_bytes(chunk.try_into().expect("word-sized chunk")),
-                    ProcessAbi::Compat32 => u32::from_ne_bytes(chunk.try_into().expect("word-sized chunk")) as usize,
+                    ProcessAbi::Native => {
+                        usize::from_ne_bytes(chunk.try_into().expect("word-sized chunk"))
+                    }
+                    ProcessAbi::Compat32 => {
+                        u32::from_ne_bytes(chunk.try_into().expect("word-sized chunk")) as usize
+                    }
                 }
             })
             .collect())
-            
     }
 }
