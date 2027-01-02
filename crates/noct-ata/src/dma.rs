@@ -1,25 +1,30 @@
-use noct_logger::qemu_log;
 use noct_ioport::IOPort;
+use noct_logger::qemu_log;
+use noct_pci::device::PCIDevice;
 
 use super::dma_prdt::Prdt;
 use crate::{
-    ATADrive,
-    atapi,
+    ATADrive, atapi,
     commands::{ATA_CMD_READ_DMA_EXT, ATA_CMD_WRITE_DMA_EXT, ATAPI_PKT_DMA},
     drive::AtaPhysicalDrive,
-    error::{AtaError, ATAIOResult, AtaIoError},
+    error::{ATAIOResult, AtaError, AtaIoError},
     flags::{ATA_SR_DF, ATA_SR_ERR},
     io::ATAIO,
     regs::{
-        ATA_REG_COMMAND, ATA_REG_ERROR, ATA_REG_HDDEVSEL, ATA_REG_LBA0, ATA_REG_LBA1,
-        ATA_REG_LBA2, ATA_REG_SECCOUNT0, ATA_REG_STATUS,
+        ATA_REG_COMMAND, ATA_REG_ERROR, ATA_REG_HDDEVSEL, ATA_REG_LBA0, ATA_REG_LBA1, ATA_REG_LBA2,
+        ATA_REG_SECCOUNT0, ATA_REG_STATUS,
     },
 };
 
-// TODO: ATAPI is not only on these IDs, those controllers may come from other vendors.
+// TODO: ATA DMA is not only on these IDs, those controllers may come from other vendors.
 // TODO: Device manager.
-const PCI_VENDOR: u16 = 0x8086;
-const PCI_DEVICE: u16 = 0x7010;
+#[rustfmt::skip]
+const PCI_DEVS: &[(u16, u16)] = &[
+    // Generic QEMU ATA controller
+    (0x8086, 0x7010),
+    // VirtualBox's ATA controller
+    (0x8086, 0x7111)
+];
 
 /// Start the DMA transfer.
 pub const BM_CMD_START: u8 = 0x01;
@@ -37,7 +42,17 @@ const ATAPI_MAX_BCL: usize = 63 * 1024;
 pub(super) static DMA_IO_PORT: spin::Once<u16> = spin::Once::new();
 
 pub fn init() -> Result<(), ()> {
-    let device = match noct_pci::find_device(PCI_VENDOR, PCI_DEVICE) {
+    let mut device: Option<PCIDevice> = None; 
+    
+    for &(ven, dev) in PCI_DEVS {
+        if let Some(dev) = noct_pci::find_device(ven, dev) {
+            device = Some(dev);
+            
+            break;
+        }
+    };
+
+    let device  = match device {
         Some(dev) => dev,
         None => {
             qemu_log!("Cannot find ATA DMA controller by PCI.");
@@ -396,7 +411,7 @@ pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResul
         };
 
         unsafe {
-            dma.offset(0).write8(0);   // No Read flag - it's Write.
+            dma.offset(0).write8(0); // No Read flag - it's Write.
             dma.offset(2).write8(BM_STATUS_INT | BM_STATUS_ERROR);
             dma.offset(4).write32(prdt.phys());
 
