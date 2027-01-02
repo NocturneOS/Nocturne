@@ -182,13 +182,20 @@ impl acpi::Handler for ACPIHandler {
 pub fn table<T: AcpiTable>() -> Result<PhysicalMapping<ACPIHandler, T>, acpi::AcpiError> {
     let rsdp = unsafe { acpi::rsdp::Rsdp::search_for_on_bios(ACPIHandler)? };
 
-    let tables = unsafe {
-        acpi::AcpiTables::from_rsdt(ACPIHandler, rsdp.revision(), rsdp.rsdt_address() as _)?
+    let revision = rsdp.revision();
+    let sdt_address = if revision == 0 {
+        // ACPI 1.0 uses the 32-bit RSDT.
+        rsdp.rsdt_address() as usize
+    } else {
+        // ACPI 2.0+ uses the 64-bit XSDT.
+        rsdp.xsdt_address() as usize
     };
+
+    let tables = unsafe { acpi::AcpiTables::from_rsdt(ACPIHandler, revision, sdt_address)? };
 
     tables
         .find_table::<T>()
-        .ok_or(acpi::AcpiError::TableNotFound(Signature::MADT))
+        .ok_or(acpi::AcpiError::TableNotFound(T::SIGNATURE))
 }
 
 pub fn init() -> Result<(), acpi::AcpiError> {
@@ -209,9 +216,11 @@ pub fn init() -> Result<(), acpi::AcpiError> {
     qemu_log!("Found {processor_count} processors.");
 
 
-    let hpet = table::<HpetTable>()?;
+    let hpet = table::<HpetTable>();
 
-    qemu_log!("HPET: {hpet:?}");
+    if let Ok(hpet) = hpet {
+        qemu_log!("HPET: {hpet:?}");
+    }
 
     Ok(())
 }
