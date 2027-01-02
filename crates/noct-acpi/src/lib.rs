@@ -36,7 +36,7 @@ impl acpi::Handler for ACPIHandler {
 
         let mapped_length = {
             let start = physical_address & !0xfff;
-            let end = (physical_address + size) & !0xfff;
+            let end = (physical_address + size + 0xfff) & !0xfff;
 
             (end - start).max(0x1000)
         };
