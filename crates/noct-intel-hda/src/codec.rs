@@ -283,6 +283,27 @@ impl AudioWidgetCapabilities {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamFormatCapabilities(pub u32);
+
+impl StreamFormatCapabilities {
+    pub const PCM: u32 = 1 << 0;
+    pub const FLOAT32: u32 = 1 << 1;
+    pub const AC3: u32 = 1 << 2;
+
+    pub const fn supports_pcm(self) -> bool {
+        (self.0 & Self::PCM) != 0
+    }
+
+    pub const fn supports_float32(self) -> bool {
+        (self.0 & Self::FLOAT32) != 0
+    }
+
+    pub const fn supports_ac3(self) -> bool {
+        (self.0 & Self::AC3) != 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PinCapabilities(pub u32);
 
 impl PinCapabilities {
