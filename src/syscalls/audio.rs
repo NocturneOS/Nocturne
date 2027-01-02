@@ -1,4 +1,4 @@
-use noct_io::error::Error;
+use noct_io::error::{Error, FromPrimitive};
 use noct_logger::qemu_log;
 
 use crate::mem::usermem;
@@ -15,19 +15,71 @@ pub fn close(id: usize, _: usize, _: usize, _: usize, _: usize) -> Result<usize,
     Ok(0)
 }
 
+/// Manages an audio device/card.
+/// 
+/// * id - A 32-bit word splitted into two 16-bit words.
+///        Bits 31..16 represent card ID,
+///        Bits 15..0  represent device ID.
+///        If id == usize::MAX, the command is interpreted as global (request to the system itself, not card/dev).
+/// * command - A usize word representing a command number.
+/// * command_data - Data for the command.
+///                  Note: The buffer is bidirectional - for some commands it can act as input data, for other as output data buffer.
+/// * len - The length of `command_data` buffer.
+/// 
+/// Returns:
+/// - Err(Error::InvalidArgument) - if the command is invalid.
+/// - Ok(usize) - Written data byte count. If `len` == 0, a byte count that command WOULD write will be returned.
 pub fn manage(
-    _id: usize,
-    _command: usize,
+    id: usize,
+    command: usize,
     _command_data: usize,
     _len: usize,
     _: usize,
 ) -> Result<usize, Error> {
+    #[derive(FromPrimitive)]
+    enum GlobalCommand {
+        /// Writes an array of u32 words that represent card ids.
+        /// Command Data = output.
+        ListCardIds,
+    }
+
+    #[derive(FromPrimitive)]
+    enum Command {
+        /// Gets card info.
+        /// Command Data = output:
+        /// - u32: name_len
+        /// - [u8; name_len]: name
+        GetCardInfo,
+
+        /// Writes an array of u32 words that represent device ids for this card.
+        /// Command Data = output.
+        ListDeviceIdsForCard,
+
+        /// Gets device info.
+        /// Command Data = output:
+        /// - u8: Channel count (1 for mono, 2 for stereo, ...)
+        /// - [u8; channels]: Volume for channel N
+        /// - u32: Sample rate (in Hz)
+        /// - u16: Name length
+        /// - [u8; length]: name
+        GetDeviceInfo,
+    }
+
+    // That command is for the audio system itself, not for specific device.
+    let is_global = command == usize::MAX;
+    
+    if is_global {
+        // Process global commands...
+        let command = GlobalCommand::from_usize(command).ok_or(Error::InvalidArgument)?;
+
+        return Err(Error::Unimplemented);
+    }
+
+    let command = Command::from_usize(command).ok_or(Error::InvalidArgument)?;
+
     // let _dev = noct_audio::with_device(id, |dev| {
     //     todo!()
     // }).ok_or(Error::NotFound)?;
-
-    // That command is for the audio system itself, not for specific device.
-    // let _is_global = command == usize::MAX;
 
     // todo!()
 
