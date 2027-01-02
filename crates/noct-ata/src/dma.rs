@@ -1,6 +1,6 @@
 use noct_ioport::IOPort;
 use noct_logger::qemu_log;
-use noct_pci::device::PCIDevice;
+use noct_pci::bar::BARType;
 
 use super::dma_prdt::Prdt;
 use crate::{
@@ -15,16 +15,6 @@ use crate::{
         ATA_REG_SECCOUNT0, ATA_REG_STATUS,
     },
 };
-
-// TODO: ATA DMA is not only on these IDs, those controllers may come from other vendors.
-// TODO: Device manager.
-#[rustfmt::skip]
-const PCI_DEVS: &[(u16, u16)] = &[
-    // Generic QEMU ATA controller
-    (0x8086, 0x7010),
-    // VirtualBox's ATA controller
-    (0x8086, 0x7111)
-];
 
 /// Start the DMA transfer.
 pub const BM_CMD_START: u8 = 0x01;
@@ -42,35 +32,47 @@ const ATAPI_MAX_BCL: usize = 63 * 1024;
 pub(super) static DMA_IO_PORT: spin::Once<u16> = spin::Once::new();
 
 pub fn init() -> Result<(), ()> {
-    let mut device: Option<PCIDevice> = None; 
-    
-    for &(ven, dev) in PCI_DEVS {
-        if let Some(dev) = noct_pci::find_device(ven, dev) {
-            device = Some(dev);
-            
-            break;
+    if DMA_IO_PORT.get().is_some() {
+        return Ok(());
+    }
+
+    let devices = noct_pci::devices();
+
+    for device in devices.iter() {
+        // IDE controller (class 0x01, subclass 0x01).
+        if device.class != 0x01 || device.subclass != 0x01 {
+            continue;
         }
-    };
 
-    let device  = match device {
-        Some(dev) => dev,
-        None => {
-            qemu_log!("Cannot find ATA DMA controller by PCI.");
-            return Err(());
+        let Some(bar4) = device.read_bar(4) else {
+            continue;
+        };
+
+        if bar4.bar_type != BARType::IO || bar4.length < 16 {
+            continue;
         }
-    };
 
-    qemu_log!("Found ATA DMA controller!");
+        let Ok(base) = u16::try_from(bar4.address) else {
+            continue;
+        };
 
-    device.enable_bus_mastering();
+        qemu_log!(
+            "Found ATA DMA controller: {:04x}:{:04x} at {:02x}:{:02x}",
+            device.vendor,
+            device.device,
+            device.bus,
+            device.slot
+        );
+        qemu_log!("BAR4: {bar4:08x?}");
 
-    let bar4 = device.read_bar(4).ok_or(())?;
+        device.enable_bus_mastering();
+        DMA_IO_PORT.call_once(|| base);
 
-    qemu_log!("BAR4: {bar4:08x?}");
+        return Ok(());
+    }
 
-    DMA_IO_PORT.call_once(|| bar4.address.try_into().unwrap());
-
-    Ok(())
+    qemu_log!("Cannot find ATA DMA controller by PCI.");
+    Err(())
 }
 
 pub struct ATADMA<'a> {
@@ -160,7 +162,7 @@ fn wait_for_dma(dma: &IOPort, pio: IOPort) -> ATAIOResult<()> {
 }
 
 pub fn read_atapi(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
-    let block_size = drv.info().sector_size();
+    let block_size = drv.block_size;
 
     if block_size == 0 || !output.len().is_multiple_of(block_size) {
         return Err(AtaIoError::InvalidBuffer);
@@ -236,8 +238,6 @@ pub fn read_atapi(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> AT
         let transfer_result = atapi::issue_packet(drv, &atapi::cdb_to_words(&cdb))
             .map_err(AtaIoError::ControllerError)
             .and_then(|_| {
-                // The device owns the data phase now.
-                // Start transfer.
                 unsafe { dma.offset(0).write8(BM_CMD_DIR_READ | BM_CMD_START) };
 
                 wait_for_dma(&dma, drv.pio_port())
@@ -258,13 +258,15 @@ pub fn read_atapi(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> AT
 }
 
 pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
-    if !output.len().is_multiple_of(drv.info().sector_size()) {
+    let block_size = drv.block_size;
+
+    if block_size == 0 || !output.len().is_multiple_of(block_size) {
         return Err(AtaIoError::InvalidBuffer);
     }
 
-    let mut sector_count = output.len() / drv.info().sector_size();
+    let mut sector_count = output.len() / block_size;
 
-    if sector_count * drv.info().sector_size() > output.len() {
+    if sector_count * block_size > output.len() {
         return Err(AtaIoError::InvalidBuffer);
     }
 
@@ -272,7 +274,7 @@ pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOR
         return Err(AtaIoError::InvalidLBA);
     }
 
-    if (lba + sector_count as u64) > drv.info().max_lba() {
+    if (lba + sector_count as u64) > drv.info().max_lba().saturating_add(1) {
         return Err(AtaIoError::InvalidLBA);
     }
 
@@ -357,13 +359,15 @@ pub fn read48(drv: &mut AtaPhysicalDrive, lba: u64, output: &mut [u8]) -> ATAIOR
 }
 
 pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResult<()> {
-    if !input.len().is_multiple_of(drv.info().sector_size()) {
+    let block_size = drv.block_size;
+
+    if block_size == 0 || !input.len().is_multiple_of(block_size) {
         return Err(AtaIoError::InvalidBuffer);
     }
 
-    let mut sector_count = input.len() / drv.info().sector_size();
+    let mut sector_count = input.len() / block_size;
 
-    if sector_count * drv.info().sector_size() > input.len() {
+    if sector_count * block_size > input.len() {
         return Err(AtaIoError::InvalidBuffer);
     }
 
@@ -371,7 +375,7 @@ pub fn write48(drv: &mut AtaPhysicalDrive, lba: u64, input: &[u8]) -> ATAIOResul
         return Err(AtaIoError::InvalidLBA);
     }
 
-    if (lba + sector_count as u64) > drv.info().max_lba() {
+    if (lba + sector_count as u64) > drv.info().max_lba().saturating_add(1) {
         return Err(AtaIoError::InvalidLBA);
     }
 

@@ -18,7 +18,9 @@ impl ATADriveInfo {
 
     // Offset in bytes
     fn name_conv(&self, offset: usize, length: usize) -> &str {
-        unsafe { str::from_utf8_unchecked(&self.identity[offset..offset + length]).trim() }
+        core::str::from_utf8(&self.identity[offset..offset + length])
+            .unwrap_or("")
+            .trim_matches(|c| c == '\0' || c == ' ')
     }
 
     #[inline]
