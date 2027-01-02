@@ -10,7 +10,7 @@ use crate::{
     ATABus, ATADrive,
     dma::DMA_IO_PORT,
     dma_prdt::Prdt,
-    error::{ATAIOResult, AtaIoError},
+    error::{ATAIOResult, AtaError, AtaIoError},
     info::ATADriveInfo,
     io::ATAIO,
 };
@@ -41,9 +41,7 @@ impl AtaPhysicalDrive {
     pub fn dma_io_port(&self) -> Option<IOPort> {
         let offset = self.bus.dma_io_offset();
 
-        DMA_IO_PORT
-            .get()
-            .map(|base| IOPort::new(base + offset))
+        DMA_IO_PORT.get().map(|base| IOPort::new(base + offset))
     }
 
     pub fn read(&mut self, lba: u64, output: &mut [u8]) -> ATAIOResult<()> {
@@ -92,6 +90,20 @@ impl AtaPhysicalDrive {
     }
 }
 
+fn conv_io(e: AtaIoError) -> DiskManError {
+    match e {
+        AtaIoError::InvalidBuffer => DiskManError::BufferError,
+        AtaIoError::InvalidLBA => DiskManError::LocationOutOfBounds,
+        AtaIoError::ControllerError(ata_error) => match ata_error {
+            AtaError::TimedOut => DiskManError::TimedOut,
+            AtaError::NoDrive => DiskManError::DiskNotFound,
+            AtaError::ErrorSet(e) => todo!("Handle ATA controller error: {e:?}"),
+        },
+        AtaIoError::UnsupportedOperation => DiskManError::UnsupportedOperation,
+        AtaIoError::DMAControllerNotInitialized => DiskManError::IOError,
+    }
+}
+
 impl noct_diskman::drive::Drive for AtaPhysicalDrive {
     fn get_name(&self) -> &str {
         "ata"
@@ -128,13 +140,13 @@ impl noct_diskman::drive::Drive for AtaPhysicalDrive {
     fn read(&mut self, location: u64, buffer: &mut [u8]) -> DiskManResult<u64> {
         self.read(location, buffer)
             .map(|_| buffer.len() as _)
-            .map_err(|e| panic!("Error: {e:?}"))
+            .map_err(conv_io)
     }
 
     fn write(&mut self, location: u64, buffer: &[u8]) -> DiskManResult<u64> {
         self.write(location, buffer)
             .map(|_| buffer.len() as _)
-            .map_err(|e| panic!("Error: {e:?}"))
+            .map_err(conv_io)
     }
 
     fn control(
@@ -166,7 +178,7 @@ impl noct_diskman::drive::Drive for AtaPhysicalDrive {
                     _ => DiskManError::UnsupportedOperation,
                 })
             }
-            cmd => todo!("Unimplemented control command for ATA (issued: {cmd:?})"),
+            _ => Err(DiskManError::UnsupportedOperation)
         }
     }
 }

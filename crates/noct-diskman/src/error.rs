@@ -6,8 +6,10 @@ pub enum DiskManError {
     NoMedium,
     ReadError,
     WriteError,
+    TimedOut,
     ControlError,
     LocationOutOfBounds,
     IOError,
+    BufferError,
     UnsupportedOperation,
 }

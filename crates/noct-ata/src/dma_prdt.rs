@@ -68,12 +68,9 @@ impl Prdt {
             return Err(());
         }
 
-        // 0 is 65535 for ATA controller.
-        let controller_length = if length == u16::MAX { 0 } else { length };
-
         *self.prdt_virt_addr.get_mut(idx).ok_or(())? = PrdtEntry {
             buffer_phys: physical_addr,
-            transfer_size: controller_length,
+            transfer_size: length,
             flags: if is_last { 0x8000 } else { 0 },
         };
 
