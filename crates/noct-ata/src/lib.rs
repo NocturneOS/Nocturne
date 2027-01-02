@@ -12,7 +12,7 @@ use crate::{
     commands::{ATA_CMD_IDENTIFY, ATA_CMD_IDENTIFY_PACKET},
     dma_prdt::Prdt,
     drive::AtaPhysicalDrive,
-    error::{AtaError, ATAResult},
+    error::{ATAResult, AtaError},
     flags::{ATA_SR_BSY, ATA_SR_DF, ATA_SR_DRQ, ATA_SR_ERR},
     regs::{
         ATA_REG_ALTSTATUS, ATA_REG_COMMAND, ATA_REG_CONTROL, ATA_REG_DATA, ATA_REG_ERROR,
@@ -207,7 +207,9 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
                 diskman_id: Some(noct_diskman::generate_new_id("ata")),
             };
 
-            let size = atapi::read_medium_capacity(&drive).map(|x| x.0).unwrap_or_default();
+            let size = atapi::read_medium_capacity(&drive)
+                .map(|x| x.0)
+                .unwrap_or_default();
 
             qemu_log!("Size: {size:?}");
 
@@ -298,7 +300,11 @@ pub fn init() {
     register_interrupt_handler(0x20 + 14, primary_bus_irq);
     register_interrupt_handler(0x20 + 15, secondary_bus_irq);
 
-    dma::init().unwrap();
+    dma::init()
+        .inspect_err(|e| {
+            qemu_log!("ATA DMA initialization failed. Falling back to PIO");
+        })
+        .ok();
 
     check_all();
 }
