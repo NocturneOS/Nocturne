@@ -326,6 +326,7 @@ impl HdaCard {
                 Parameter::AudioWidgetCapabilities,
             ))?);
 
+            // If we can control power, enable the node.
             if (caps.raw() & AudioWidgetCapabilities::POWER_CONTROL) != 0 {
                 self.send_verb(verb_12(
                     codec_nr,
