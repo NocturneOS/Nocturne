@@ -66,21 +66,26 @@ elseif(NOCTURNE_ARCH STREQUAL "x86")
 endif()
 
 set(QEMU_BASE_FLAGS
+	-accel kvm
+	-d int,cpu_reset,guest_errors,invalid_mem 
 	-no-reboot
 	-no-shutdown
+	# -cpu pentium3,-acpi
 	-m ${QEMU_MEMORY_SIZE}
 	-smp 4   # SMP is not implemented yet. But useful when I start doing it.
 	-netdev user,id=net0,net=192.168.111.0,dhcpstart=192.168.111.128,hostfwd=tcp::9999-:9999
 	-device rtl8139,netdev=net0,id=mydev0
 	-object filter-dump,id=dump0,netdev=net0,file=netdump.pcap
+	-serial mon:stdio
+	-rtc base=localtime
 	-audiodev pipewire,id=noct_audio
 	# -device ac97,audiodev=noct_audio
 )
 
 if(NOCTURNE_ARCH STREQUAL "x86_64")
-	set(QEMU_FLAGS ${QEMU_ADDITIONAL_FLAGS} -cdrom ${CMAKE_CURRENT_BINARY_DIR}/${ISO_FILE} -d int,cpu_reset,guest_errors,invalid_mem -serial mon:stdio -rtc base=localtime -boot d -usb -trace "*ac97*")
+	set(QEMU_FLAGS ${QEMU_ADDITIONAL_FLAGS} -cdrom ${CMAKE_CURRENT_BINARY_DIR}/${ISO_FILE} -boot d -usb -trace "*ac97*")
 else()
-	set(QEMU_FLAGS ${QEMU_ADDITIONAL_FLAGS} -cdrom ${CMAKE_CURRENT_BINARY_DIR}/${ISO_FILE} -d int,cpu_reset,guest_errors,invalid_mem -serial mon:stdio -rtc base=localtime -boot d -usb  -trace "*ac97*")
+	set(QEMU_FLAGS ${QEMU_ADDITIONAL_FLAGS} -cdrom ${CMAKE_CURRENT_BINARY_DIR}/${ISO_FILE} -boot d -usb  -trace "*ac97*")
 endif()
 
 set(QEMU_FLAGS ${QEMU_BASE_FLAGS} ${QEMU_FLAGS})
@@ -249,14 +254,14 @@ add_custom_target(create_disk DEPENDS ${CMAKE_SOURCE_DIR}/test_disk.img)
 
 add_custom_target(
 	run
-	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS}
+	COMMAND ${QEMU} ${QEMU_FLAGS}
 	USES_TERMINAL
 	DEPENDS iso
 )
 
 add_custom_target(
 	run_with_disk
-	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -hda ${CMAKE_SOURCE_DIR}/test_disk.img
+	COMMAND ${QEMU} ${QEMU_FLAGS} -hda ${CMAKE_SOURCE_DIR}/test_disk.img
 	USES_TERMINAL
 	DEPENDS iso create_disk
 )
@@ -265,7 +270,6 @@ add_custom_target(
 	run_with_disk_ahci
 	COMMAND 
 		${QEMU}
-		-accel kvm
 		${QEMU_FLAGS}
 		-device ahci,id=ahci
 		-drive id=thatdisk,file=${CMAKE_SOURCE_DIR}/test_disk.img,if=none
@@ -278,28 +282,28 @@ add_custom_target(
 
 # add_custom_target(
 # 	run_with_disk_ahci
-# 	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -device ahci,id=ahci -drive id=thatdisk,file=${CMAKE_SOURCE_DIR}/test_iso.iso,if=none -device ide-hd,drive=thatdisk,bus=ahci.0
+# 	COMMAND ${QEMU} ${QEMU_FLAGS} -device ahci,id=ahci -drive id=thatdisk,file=${CMAKE_SOURCE_DIR}/test_iso.iso,if=none -device ide-hd,drive=thatdisk,bus=ahci.0
 #     USES_TERMINAL
 # 	DEPENDS iso
 # )
 
 add_custom_target(
 	run_with_hda
-	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -device ich9-intel-hda -device hda-output,audiodev=noct_audio,debug=1
+	COMMAND ${QEMU} ${QEMU_FLAGS} -device ich9-intel-hda -device hda-output,audiodev=noct_audio,debug=1
 	USES_TERMINAL
 	DEPENDS iso
 )
 
 add_custom_target(
 	debug
-	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -s -S
+	COMMAND ${QEMU} ${QEMU_FLAGS} -s -S
 	USES_TERMINAL
 	DEPENDS iso
 )
 
 add_custom_target(
 	debug_with_disk
-	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -s -S -hda ${CMAKE_SOURCE_DIR}/test_disk.img
+	COMMAND ${QEMU} ${QEMU_FLAGS} -s -S -hda ${CMAKE_SOURCE_DIR}/test_disk.img
 	USES_TERMINAL
 	DEPENDS iso
 )
