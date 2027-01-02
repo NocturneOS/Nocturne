@@ -253,10 +253,12 @@ impl Scheduler {
             stack.push_machine_word(addrspace, 0);
 
             if is_user_proc {
-                stack.push_machine_word(
-                    addrspace,
-                    thread_trampoline_usermode64 as *const () as usize,
-                );
+                let trampoline = match addrspace.abi {
+                    ProcessAbi::Native => thread_trampoline_usermode64,
+                    ProcessAbi::Compat32 => thread_trampoline_usermode64_compat,
+                };
+
+                stack.push_machine_word(addrspace, trampoline as *const () as usize);
             } else {
                 stack.push_machine_word(addrspace, thread_trampoline64 as *const () as usize);
             }
@@ -1218,7 +1220,7 @@ unsafe extern "C" fn thread_trampoline_usermode() -> ! {
 unsafe extern "C" fn thread_trampoline_usermode64() -> ! {
     core::arch::naked_asm!(
         "push rax",     // RAX is thread's RSP. Save it to avoid data corruption.
-        "mov ax, 0x23", // 0x23 - is GDT selector 0x20 orred by 3 (ring 3).
+        "mov ax, 0x1B", // User data selector (GDT index 3, ring 3).
         "mov ds, ax",
         "mov es, ax",
         "mov fs, ax",
@@ -1226,10 +1228,34 @@ unsafe extern "C" fn thread_trampoline_usermode64() -> ! {
         "pop rax", // Restore RAX.
         "cli",
         "push 0x1B",  // Stack selector = Data selector = 0x18 | 3
-        "push rax",   // SS:RSP = 0x18:RAX
+        "push rax",   // SS:RSP = 0x1B:RAX
         "push 0x202", // RFLAGS with IF (interrupt flag enabled)
-        "push 0x23",  // Code selector | 3
+        "push 0x23",  // 64-bit user code selector (GDT index 4, ring 3)
         "push rbx",   // Entry point = RIP
+        // "hlt",
+        "iretq",
+    )
+}
+
+#[cfg(target_arch = "x86_64")]
+#[unsafe(naked)]
+unsafe extern "C" fn thread_trampoline_usermode64_compat() -> ! {
+    core::arch::naked_asm!(
+        "push rax",     // RAX is thread's RSP. Save it to avoid data corruption.
+        "mov ax, 0x1B", // User data selector (compatibility-mode data segment).
+        "mov ds, ax",
+        "mov es, ax",
+        "mov fs, ax",
+        "mov gs, ax",
+        "pop rax", // Restore RAX.
+        "mov eax, eax", // ESP is 32-bit in compatibility mode.
+        "mov ebx, ebx", // EIP is 32-bit in compatibility mode.
+        "cli",
+        "push 0x1B",  // SS: user data selector (32-bit stack)
+        "push rax",   // ESP
+        "push 0x202", // EFLAGS with IF (interrupt flag enabled)
+        "push 0x3B",  // CS: 32-bit compatibility code selector (GDT index 7, ring 3)
+        "push rbx",   // EIP
         // "hlt",
         "iretq",
     )

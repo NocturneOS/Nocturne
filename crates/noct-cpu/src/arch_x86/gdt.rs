@@ -13,6 +13,20 @@ pub const FLAG_GRANULARITY: u8 = 1 << 3;
 pub const FLAG_SIZE: u8 = 1 << 2;
 pub const FLAG_LONGMODE: u8 = 1 << 1;
 
+// Selectors installed by `init()`.
+pub const KERNEL_CODE_SELECTOR: u16 = 0x08;
+pub const KERNEL_DATA_SELECTOR: u16 = 0x10;
+#[cfg(target_arch = "x86_64")]
+pub const USER_DATA_SELECTOR: u16 = 0x18 | 3;
+#[cfg(target_arch = "x86_64")]
+pub const USER_CODE_SELECTOR: u16 = 0x20 | 3;
+#[cfg(target_arch = "x86_64")]
+pub const USER_CODE_32_SELECTOR: u16 = 0x38 | 3;
+#[cfg(target_arch = "x86")]
+pub const USER_CODE_SELECTOR: u16 = 0x18 | 3;
+#[cfg(target_arch = "x86")]
+pub const USER_DATA_SELECTOR: u16 = 0x20 | 3;
+
 #[repr(C, packed(1))]
 pub struct GDTEntry {
     limit_low: u16,
@@ -68,7 +82,7 @@ unsafe impl<const N: usize> Sync for GDT<N> {}
 unsafe impl<const N: usize> Send for GDT<N> {}
 
 lazy_static! {
-    pub static ref GDT_ENTRIES: GDT<7> = unsafe { core::mem::zeroed() };
+    pub static ref GDT_ENTRIES: GDT<8> = unsafe { core::mem::zeroed() };
 }
 
 unsafe extern "C" {
@@ -99,8 +113,11 @@ pub fn init() {
         // 0x18: Ring 3 / Data
         *GDT_ENTRIES.nth(3) = GDTEntry::new(0, 0xffff_ffff, ACCESS_PRESENT | ACCESS_DPL_3 | ACCESS_CODE_OR_DATA | ACCESS_RW, data_flags);
         
-        // 0x20: Ring 3 / Code
+        // 0x20: Ring 3 / Code (64-bit)
         *GDT_ENTRIES.nth(4) = GDTEntry::new(0, 0xffff_ffff, ACCESS_PRESENT | ACCESS_DPL_3 | ACCESS_CODE_OR_DATA | ACCESS_EXECUTABLE | ACCESS_RW , code_flags);
+
+        // 0x38: Ring 3 / Code (32-bit compatibility mode, L=0, D=1)
+        *GDT_ENTRIES.nth(7) = GDTEntry::new(0, 0xffff_ffff, ACCESS_PRESENT | ACCESS_DPL_3 | ACCESS_CODE_OR_DATA | ACCESS_EXECUTABLE | ACCESS_RW, data_flags);
     }
 
     #[cfg(not(target_arch = "x86_64"))]
