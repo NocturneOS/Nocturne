@@ -19,6 +19,10 @@ pub fn create(
 
     let _ = verify_ptr_range_mut::<u8>(stack_bottom, stack_size).ok_or(Error::MemoryError)?;
 
+    if stack_size < noct_sched::MIN_STACK_SIZE {
+        return Err(Error::InvalidArgument);
+    }
+
     let thread = noct_sched::create_thread(
         noct_sched::this_process(),
         unsafe { core::mem::transmute(entry_point) },

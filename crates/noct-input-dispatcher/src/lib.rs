@@ -152,7 +152,7 @@ pub fn init() {
     noct_sched::create_thread(
         process,
         dispatcher_thread,
-        32 << 10,
+        noct_sched::MIN_STACK_SIZE,
         ThreadPriority::Low,
         ThreadFlags::empty(),
         None,

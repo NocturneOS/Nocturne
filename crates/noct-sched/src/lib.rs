@@ -33,6 +33,8 @@ pub mod process;
 mod stack_manager;
 pub mod thread;
 
+/// That size should be enough for unexpected IRQs.
+pub const MIN_STACK_SIZE: usize = 64 << 10; // 64 KB
 pub const KERNEL_THREAD_DEFAULT_STACK_SIZE: usize = 256 << 10; // 256 KB
 
 static IS_SCHEDULER_INITIALIZED: AtomicBool = AtomicBool::new(false);
@@ -137,7 +139,7 @@ impl Scheduler {
             .create_thread(
                 Arc::clone(&kernel_process),
                 idle_task,
-                16 << 10, // 16 KB should be enough.
+                MIN_STACK_SIZE, // 16 KB should be enough.
                 ThreadPriority::Low,
                 ThreadFlags::Raw,
                 None,
@@ -178,6 +180,8 @@ impl Scheduler {
         user_stack_addr_bottom: Option<usize>,
         args: &[usize],
     ) -> Option<SharedThread> {
+        assert!(stack_size >= MIN_STACK_SIZE);
+
         let is_user_proc = process.id != 0;
 
         let addrspace = unsafe { process.address_space.pseudo_lock() };
