@@ -11,6 +11,8 @@ bitflags! {
     pub struct MetricFlags: u32 {
         const MemoryUsage = 1 << 0;
         const ProcessInfo = 1 << 1;
+        const SystemInfo = 1 << 2;
+        const MachineInfo = 1 << 3;
     }
 
     /// Extended metric flags that didn't get into the [`MetricFlags`].
