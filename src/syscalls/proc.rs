@@ -1,10 +1,12 @@
 use core::ffi::{CStr, c_char};
 
-use alloc::vec::Vec;
+use alloc::{string::ToString, vec::Vec};
 use noct_elfloader::LoadError;
 use noct_io::error::Error;
 
 use bitflags::bitflags;
+use noct_logger::qemu_println;
+use noct_mem::addrspace_manager::abi::ProcessAbi;
 
 bitflags! {
     pub struct ProgramRunFlags: u32 {
@@ -29,6 +31,8 @@ pub fn run(
     flags: usize,
     _: usize,
 ) -> Result<usize, Error> {
+    let abi = noct_sched::this_process().address_space.get().abi;
+
     // XXX: Think on how to verify path.
     let path = crate::mem::usermem::copy_user_string(path_ptr)?;
     let args = {
@@ -36,12 +40,37 @@ pub fn run(
             .ok_or(Error::MemoryError)
     }?;
 
-    let arguments = unsafe { core::slice::from_raw_parts(args, args_len) };
+    // TODO: Make a set of tools that simplify syscall data processing from different ABIs.
+    let arguments_str = match abi {
+        ProcessAbi::Native => {
+            let arguments = unsafe { core::slice::from_raw_parts(args, args_len) };
 
-    let arguments_str = arguments
-        .iter()
-        .map(|&x| unsafe { CStr::from_ptr(x) }.to_str().unwrap())
-        .collect::<Vec<_>>();
+            arguments
+                .iter()
+                .map(|&x| unsafe { CStr::from_ptr(x) }.to_string_lossy().to_string())
+                .collect::<Vec<_>>()
+        }
+        ProcessAbi::Compat32 => {
+            // The target here is to narrow ptr reads to u32 reads (like 32-bit machines do). 
+            let mut new_args = Vec::new();
+
+            let start = args.addr();
+            let end = start + (args_len * abi.word_size());
+
+            for i in (start..end).step_by(abi.word_size()) {
+                let arg = unsafe { (i as *const u32).read() };
+
+                new_args.push(arg as *const c_char);
+            }
+            
+            new_args
+                .iter()
+                .map(|&x| unsafe { CStr::from_ptr(x) }.to_string_lossy().to_string())
+                .collect::<Vec<_>>()
+        },
+    };
+
+    qemu_println!("Args: {arguments_str:?}");
 
     let _flags = ProgramRunFlags::from_bits_truncate(flags as _);
 

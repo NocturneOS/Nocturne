@@ -202,7 +202,7 @@ pub fn seek(fd: usize, offset: usize, whence: usize, _: usize, _: usize) -> Resu
                 1 => SeekOffset::Current(offset as _),
                 2 => SeekOffset::End(offset as _),
                 _ => {
-                    return Err(noct_io::error::Error::InvalidSeek as _);
+                    return Err(noct_io::error::Error::InvalidArgument as _);
                 }
             };
 
@@ -216,7 +216,7 @@ pub fn seek(fd: usize, offset: usize, whence: usize, _: usize, _: usize) -> Resu
                 1 => v.seek(v.offset() + offset),
                 2 => v.seek(v.buffer_len() - offset),
                 _ => {
-                    return Err(Error::InvalidSeek);
+                    return Err(Error::InvalidArgument);
                 }
             }
 

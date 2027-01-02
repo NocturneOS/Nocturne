@@ -4,9 +4,7 @@ use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 use noct_io::error::Error;
-use noct_mem::addrspace_manager::AddressSpace;
 use noct_mem::addrspace_manager::abi::ProcessAbi;
-use noct_mem::paging::GlobalPagingArchitecture;
 
 #[derive(Default)]
 pub struct LaunchArgs {

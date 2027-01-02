@@ -1,5 +1,7 @@
 #![no_std]
 
+use core::fmt::Debug;
+
 use noct_elf::load::LoadInfo;
 use noct_mem::{addrspace_manager::abi::ProcessAbi, paging::PageFlags};
 
@@ -20,7 +22,7 @@ pub mod args;
 pub mod error;
 pub use error::LoadError;
 
-pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError> {
+pub fn spawn<A: AsRef<str> + Debug>(path: &str, _args: &[A]) -> Result<Arc<ProcessHandle>, LoadError> {
     // Load data before turning of interrupts.
     let data = match noct_fs::read_file(path) {
         Ok(data) => data,
@@ -171,7 +173,7 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
     let mut launch = LaunchArgs::new();
 
     for arg in _args {
-        launch = launch.arg((*arg).to_string());
+        launch = launch.arg(arg.as_ref().to_string());
     }
 
     let values = launch.finalize(abi, proc.address_space.get().user_space_top_addr())?;
