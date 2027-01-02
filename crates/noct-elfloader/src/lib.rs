@@ -175,7 +175,7 @@ pub fn spawn(path: &str, _args: &[&str]) -> Result<Arc<ProcessHandle>, LoadError
         launch = launch.arg((*arg).to_string());
     }
 
-    let values = launch.finalize()?;
+    let values = launch.finalize(proc.address_space.get())?;
 
     qemu_log!("Upper stack dump: {values:08x?}");
 

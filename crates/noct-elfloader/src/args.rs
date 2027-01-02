@@ -4,6 +4,9 @@ use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 use noct_io::error::Error;
+use noct_mem::addrspace_manager::AddressSpace;
+use noct_mem::addrspace_manager::abi::ProcessAbi;
+use noct_mem::paging::GlobalPagingArchitecture;
 
 #[derive(Default)]
 pub struct LaunchArgs {
@@ -83,31 +86,31 @@ impl LaunchArgs {
     /// envp[] -> NULL
     /// "arg0\0" "arg1\0" ... "KEY=VALUE\0" ...
     /// ```
-    pub fn finalize(self) -> noct_io::Result<Vec<usize>> {
+    pub fn finalize(self, address_space: &AddressSpace<GlobalPagingArchitecture>) -> noct_io::Result<Vec<usize>> {
         const STACK_ALIGNMENT: usize = 16;
 
-        let word_size = size_of::<usize>();
         let (args_bytes, args_offsets) = self.assemble_args();
         let (env_bytes, env_offsets) = self.assemble_envs();
-
+        
         // Header (argc, argv, envp) + pointer arrays with their NULL terminators.
+        let word_size = address_space.abi.word_size();
         let argv_array_offset = 3 * word_size;   // Magic number: 3 components - argc, argv, envp
         let argv_array_size = (args_offsets.len() + 1) * word_size;
         let envp_array_offset = argv_array_offset + argv_array_size;
         let envp_array_size = (env_offsets.len() + 1) * word_size;
         let strings_offset = envp_array_offset + envp_array_size;
-
+        
         let data_size = strings_offset + args_bytes.len() + env_bytes.len();
         let total_size = data_size.next_multiple_of(STACK_ALIGNMENT);
-
-        let stack_pointer = noct_spec::USER_SPACE_TOP
+        
+        let stack_pointer = address_space.user_space_top_addr()
             .checked_sub(total_size)
             .ok_or(Error::MemoryError)?;
 
         let mut buf = vec![0u8; total_size];
 
         let write_usize = |buf: &mut [u8], offset: usize, value: usize| {
-            buf[offset..offset + word_size].copy_from_slice(&value.to_ne_bytes());
+            buf[offset..offset + word_size].copy_from_slice(&value.to_ne_bytes()[..word_size]);
         };
 
         // Header.
@@ -151,9 +154,12 @@ impl LaunchArgs {
         Ok(buf.chunks_exact(word_size)
             .rev()
             .map(|chunk| {
-                let bytes: [u8; size_of::<usize>()] =
-                    chunk.try_into().expect("word-sized chunk");
-                usize::from_ne_bytes(bytes)
+                // let bytes: [u8; size_of::<usize>()] =
+                //     chunk.try_into().expect("word-sized chunk");
+                match address_space.abi {
+                    ProcessAbi::Native => usize::from_ne_bytes(chunk.try_into().expect("word-sized chunk")),
+                    ProcessAbi::Compat32 => u32::from_ne_bytes(chunk.try_into().expect("word-sized chunk")) as usize,
+                }
             })
             .collect())
             
