@@ -2,6 +2,8 @@
 
 extern crate alloc;
 
+use core::hint::spin_loop;
+
 use alloc::{boxed::Box, vec};
 use noct_cpu::CPURegisters;
 use noct_interrupts::handler::register_interrupt_handler;
@@ -97,10 +99,12 @@ fn ide_poll_drq(io: u16, mut timeout: usize) -> ATAResult<()> {
     loop {
         let status = unsafe { inb(io + ATA_REG_STATUS) };
 
+        if (status & ATA_SR_ERR) != 0 || (status & ATA_SR_DF) != 0 {
+            return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
+        }
+
         if (status & ATA_SR_DRQ) != 0 {
             return Ok(());
-        } else if (status & ATA_SR_ERR) != 0 || (status & ATA_SR_DF) != 0 {
-            return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
         }
 
         if timeout == 0 {
@@ -109,7 +113,7 @@ fn ide_poll_drq(io: u16, mut timeout: usize) -> ATAResult<()> {
 
         timeout -= 1;
 
-        unsafe { core::arch::asm!("pause") };
+        core::hint::spin_loop();
     }
 }
 
@@ -117,10 +121,12 @@ fn ide_poll_bsy(io: u16, mut timeout: usize) -> ATAResult<()> {
     loop {
         let status = unsafe { inb(io + ATA_REG_STATUS) };
 
+        if (status & ATA_SR_ERR) != 0 || (status & ATA_SR_DF) != 0 {
+            return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
+        }
+
         if (status & ATA_SR_BSY) == 0 {
             return Ok(());
-        } else if (status & ATA_SR_ERR) != 0 || (status & ATA_SR_DF) != 0 {
-            return Err(unsafe { AtaError::ErrorSet(inb(io + ATA_REG_ERROR)) });
         }
 
         if timeout == 0 {
@@ -129,7 +135,7 @@ fn ide_poll_bsy(io: u16, mut timeout: usize) -> ATAResult<()> {
 
         timeout -= 1;
 
-        unsafe { core::arch::asm!("pause") };
+        core::hint::spin_loop();
     }
 }
 
@@ -183,6 +189,8 @@ fn identify(bus: ATABus, drive: ATADrive) -> ATAResult<AtaPhysicalDrive> {
             qemu_log!("ATAPI!");
 
             unsafe { outb(io + ATA_REG_COMMAND, ATA_CMD_IDENTIFY_PACKET) };
+
+            ide_poll(io)?;
 
             for i in (0..512).step_by(2) {
                 let word = unsafe { inw(io + ATA_REG_DATA) };
