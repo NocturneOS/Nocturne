@@ -181,7 +181,7 @@ impl Process {
         )
     }
 
-    pub fn recalculate_heap(&self) {
+    pub fn recalculate_heap(&self) -> Option<()> {
         if let Some(program_image) = &self.program_image {
             let program_image = program_image.get();
 
@@ -196,15 +196,19 @@ impl Process {
                 .max()
                 .expect("Failed to determine heap bounds! (No program sections?)");
 
-            let heap_max = heap_base + (128 << 20); // 128 MiB heap limit for now, can be adjusted later.
-            let heap_max = heap_max.clamp(0, self.address_space.get().user_space_top_addr());
+            let heap_max = heap_base.checked_add(128 << 20)?; // 128 MiB heap limit for now, can be adjusted later.
+            let heap_max = heap_max.min(self.address_space.get().user_space_top_addr());
 
             qemu_log!(
                 "Process #{}: Heap recalculated: base = {heap_base:#x}, max = {heap_max:#x}",
                 self.id
             );
 
-            *self.heap.lock() = Some(noct_mem::external_heap::Heap::new(heap_base, heap_max))
+            *self.heap.lock() = Some(noct_mem::external_heap::Heap::new(heap_base, heap_max));
+
+            Some(())
+        } else {
+            None
         }
     }
 

@@ -12,6 +12,8 @@ pub enum LoadError {
     ElfParser(#[from] elf::ParseError),
     #[error("Failed to create a thread")]
     ThreadCreationFail,
+    #[error("Failed to initialize a heap")]
+    HeapInitializationFail,
 }
 
 impl From<noct_io::error::Error> for LoadError {
