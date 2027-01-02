@@ -89,6 +89,7 @@ impl ThreadStack {
         }
     }
 
+    /// Makes a thread stack from raw parts usually given by calling user thread.
     pub fn from_raw_user_parts(
         address_space: &mut AddressSpace<GlobalPagingArchitecture>,
         stack_addr: usize,
@@ -122,52 +123,67 @@ impl ThreadStack {
         self.stack_pointer as *mut usize
     }
 
-    fn push_user(
+    /// Writes one word into a user-space stack page without relying on the
+    /// host `usize` width.
+    fn write_user_bytes(
         &mut self,
         address_space: &mut AddressSpace<GlobalPagingArchitecture>,
-        value: usize,
+        bytes: &[u8],
     ) {
-        // TODO: Handle Compat32 ABI.
+        debug_assert!(!bytes.is_empty() && bytes.len() <= core::mem::size_of::<usize>());
 
-        let mut ptr = self.stack_pointer as *mut usize;
+        let word_size = bytes.len();
 
-        ptr = unsafe { ptr.sub(1) };
+        self.stack_pointer -= word_size;
 
-        self.stack_pointer = ptr.addr();
+        let page = self.stack_pointer & !(noct_mem::paging::PAGE_SIZE - 1);
+        let offset = self.stack_pointer & (noct_mem::paging::PAGE_SIZE - 1);
 
-        //
+        debug_assert!(offset + word_size <= noct_mem::paging::PAGE_SIZE);
 
-        let index = (self.stack_pointer & (noct_mem::paging::PAGE_SIZE - 1)) / WORD_SIZE;
+        address_space.self_map_page_from_virt(page, |data| {
+            let raw = data.as_mut_ptr().cast::<u8>();
 
-        // qemu_log!("Stack pointer: {:#x?}; Index: {};", self.stack_pointer, index);
-
-        address_space.self_map_page_from_virt(
-            self.stack_pointer & !(noct_mem::paging::PAGE_SIZE - 1),
-            |data| {
-                data[index] = value;
-            },
-        );
+            unsafe {
+                raw.add(offset)
+                    .copy_from_nonoverlapping(bytes.as_ptr(), word_size);
+            }
+        });
     }
 
-    pub unsafe fn push(
+    /// Pushes one word of the initial user-space stack payload.
+    /// Word size depends on ABI.
+    pub unsafe fn push_user_word(
         &mut self,
         address_space: &mut AddressSpace<GlobalPagingArchitecture>,
         value: usize,
     ) {
+        let word_size = self.abi.word_size();
+        let raw = (value as u64).to_ne_bytes();
+
+        self.write_user_bytes(address_space, &raw[..word_size]);
+    }
+
+    /// Pushes one host machine word used by the kernel's initial context and
+    /// user-entry trampoline frame.
+    pub unsafe fn push_machine_word(
+        &mut self,
+        address_space: &mut AddressSpace<GlobalPagingArchitecture>,
+        value: usize,
+    ) {
+        let raw = value.to_ne_bytes();
+
         if self.stack_pointer <= KERNEL_BASE {
-            return self.push_user(address_space, value);
+            self.write_user_bytes(address_space, &raw);
+            return;
         }
 
-        // TODO: Handle Compat32 ABI.
-
-        let mut ptr = self.stack_pointer as *mut usize;
-
+        let ptr = unsafe { (self.stack_pointer as *mut u8).sub(WORD_SIZE) };
         unsafe {
-            ptr = ptr.sub(1);
-            ptr.write(value);
+            ptr.cast::<usize>().write(value);
         }
 
-        self.stack_pointer = ptr.addr();
+        self.stack_pointer = ptr as usize;
     }
 }
 

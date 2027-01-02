@@ -4,5 +4,14 @@
 pub enum ProcessAbi {
     #[default]
     Native,
-    Compat32
+    Compat32,
+}
+
+impl ProcessAbi {
+    pub const fn word_size(self) -> usize {
+        match self {
+            Self::Native => core::mem::size_of::<usize>(),
+            Self::Compat32 => 4,
+        }
+    }
 }

@@ -209,9 +209,15 @@ impl Scheduler {
 
         //let kst = archspec.tss_kernel_stack.load(Ordering::Relaxed);
 
-        // Push args onto the stack.
-        for i in args {
-            unsafe { stack.push(addrspace, *i) };
+        // Push the initial user-space stack payload.
+        if is_user_proc {
+            for i in args {
+                unsafe { stack.push_user_word(addrspace, *i) };
+            }
+        } else {
+            for i in args {
+                unsafe { stack.push_machine_word(addrspace, *i) };
+            }
         }
 
         let stack_top = stack.stack_pointer;
@@ -221,57 +227,57 @@ impl Scheduler {
         #[cfg(target_arch = "x86")]
         unsafe {
             if is_user_proc {
-                stack.push(addrspace, thread_trampoline_usermode as *const () as usize);
+                stack.push_machine_word(addrspace, thread_trampoline_usermode as *const () as usize);
             } else {
-                // stack.push(
+                // stack.push_machine_word(
                 //     addrspace,
                 //     thread_exit as *const () as usize,
                 // );
 
-                stack.push(addrspace, thread_trampoline as *const () as usize);
+                stack.push_machine_word(addrspace, thread_trampoline as *const () as usize);
             }
 
-            stack.push(addrspace, 0x202); // IF=1, IOPL=0
+            stack.push_machine_word(addrspace, 0x202); // IF=1, IOPL=0
 
-            stack.push(addrspace, stack_top as usize); // EAX
-            stack.push(addrspace, entry as *const () as usize); // EBX
-            stack.push(addrspace, 0); // ECX
-            stack.push(addrspace, 0); // EDX
-            stack.push(addrspace, 0); // ESI
-            stack.push(addrspace, 0); // EDI
-            stack.push(addrspace, 0); // EBP
+            stack.push_machine_word(addrspace, stack_top as usize); // EAX
+            stack.push_machine_word(addrspace, entry as *const () as usize); // EBX
+            stack.push_machine_word(addrspace, 0); // ECX
+            stack.push_machine_word(addrspace, 0); // EDX
+            stack.push_machine_word(addrspace, 0); // ESI
+            stack.push_machine_word(addrspace, 0); // EDI
+            stack.push_machine_word(addrspace, 0); // EBP
         }
 
         #[cfg(target_arch = "x86_64")]
         unsafe {
-            stack.push(addrspace, 0);
+            stack.push_machine_word(addrspace, 0);
 
             if is_user_proc {
-                stack.push(
+                stack.push_machine_word(
                     addrspace,
                     thread_trampoline_usermode64 as *const () as usize,
                 );
             } else {
-                stack.push(addrspace, thread_trampoline64 as *const () as usize);
+                stack.push_machine_word(addrspace, thread_trampoline64 as *const () as usize);
             }
 
-            stack.push(addrspace, 0x202); // IF=1, IOPL=0
+            stack.push_machine_word(addrspace, 0x202); // IF=1, IOPL=0
 
-            stack.push(addrspace, stack_top); // RAX
-            stack.push(addrspace, entry as *const () as usize); // RBX = entry
-            stack.push(addrspace, 0); // RCX
-            stack.push(addrspace, 0); // RDX
-            stack.push(addrspace, 0); // RSI
-            stack.push(addrspace, 0); // RDI
-            stack.push(addrspace, 0); // RBP
-            stack.push(addrspace, 0); // R8
-            stack.push(addrspace, 0); // R9
-            stack.push(addrspace, 0); // R10
-            stack.push(addrspace, 0); // R11
-            stack.push(addrspace, 0); // R12
-            stack.push(addrspace, 0); // R13
-            stack.push(addrspace, 0); // R14
-            stack.push(addrspace, 0); // R15
+            stack.push_machine_word(addrspace, stack_top); // RAX
+            stack.push_machine_word(addrspace, entry as *const () as usize); // RBX = entry
+            stack.push_machine_word(addrspace, 0); // RCX
+            stack.push_machine_word(addrspace, 0); // RDX
+            stack.push_machine_word(addrspace, 0); // RSI
+            stack.push_machine_word(addrspace, 0); // RDI
+            stack.push_machine_word(addrspace, 0); // RBP
+            stack.push_machine_word(addrspace, 0); // R8
+            stack.push_machine_word(addrspace, 0); // R9
+            stack.push_machine_word(addrspace, 0); // R10
+            stack.push_machine_word(addrspace, 0); // R11
+            stack.push_machine_word(addrspace, 0); // R12
+            stack.push_machine_word(addrspace, 0); // R13
+            stack.push_machine_word(addrspace, 0); // R14
+            stack.push_machine_word(addrspace, 0); // R15
         }
 
         // Drop the lock
