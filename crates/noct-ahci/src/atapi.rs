@@ -1,5 +1,7 @@
 use core::sync::atomic::{Ordering, compiler_fence};
 
+use noct_dma::DmaMemory;
+
 use crate::{
     command::{
         H2D_FIS_LENGTH_DWORDS, free_command_slot, prepare_h2d_fis, prepare_slot, send_command,
@@ -7,7 +9,7 @@ use crate::{
     controller::Controller,
     error::AhciError,
     info::{AtapiCapacity, MediaStatus},
-    memory::{DmaMemory, fill_prdt},
+    memory::fill_prdt,
     port::Port,
     protocol::AtapiErrorCode,
     protocol::{

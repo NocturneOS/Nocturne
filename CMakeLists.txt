@@ -74,7 +74,7 @@ set(QEMU_BASE_FLAGS
 	-device rtl8139,netdev=net0,id=mydev0
 	-object filter-dump,id=dump0,netdev=net0,file=netdump.pcap
 	-audiodev pipewire,id=noct_audio
-	-device ac97,audiodev=noct_audio
+	# -device ac97,audiodev=noct_audio
 )
 
 if(NOCTURNE_ARCH STREQUAL "x86_64")
@@ -285,21 +285,21 @@ add_custom_target(
 
 add_custom_target(
 	run_with_hda
-				COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -device ich9-intel-hda -device hda-output,audiodev=audiopa,debug=1
-				USES_TERMINAL
-				DEPENDS iso
+	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -device ich9-intel-hda -device hda-output,audiodev=noct_audio,debug=1
+	USES_TERMINAL
+	DEPENDS iso
 )
 
 add_custom_target(
 	debug
-				COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -s -S
-				USES_TERMINAL
-				DEPENDS iso
+	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -s -S
+	USES_TERMINAL
+	DEPENDS iso
 )
 
 add_custom_target(
 	debug_with_disk
-				COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -s -S -hda ${CMAKE_SOURCE_DIR}/test_disk.img
-				USES_TERMINAL
-				DEPENDS iso
+	COMMAND ${QEMU} -accel kvm ${QEMU_FLAGS} -s -S -hda ${CMAKE_SOURCE_DIR}/test_disk.img
+	USES_TERMINAL
+	DEPENDS iso
 )

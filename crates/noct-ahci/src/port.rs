@@ -5,6 +5,7 @@ use core::{
     sync::atomic::{Ordering, compiler_fence},
 };
 
+use noct_mmio::MmioRegion;
 use spin::{Mutex, MutexGuard};
 
 use crate::{
@@ -12,7 +13,6 @@ use crate::{
     hba::{COMMAND_TABLE_PRDT_ENTRY_COUNT, CommandTable, PortMemory},
     info::DeviceInfo,
     memory::PortDmaMemory,
-    mmio::MmioRegion,
     protocol::{SIGNATURE_SATA, SIGNATURE_SATAPI},
     regs::{
         InterfaceCommunicationControl, PORT_REGISTER_BASE, PORT_REGISTER_STRIDE, PortCommand,

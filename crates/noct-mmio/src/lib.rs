@@ -68,6 +68,48 @@ impl MmioRegion {
         self.len == 0
     }
 
+    pub fn read8(&self, offset: usize) -> u8 {
+        assert!(
+            offset
+                .checked_add(size_of::<u8>())
+                .is_some_and(|end| end <= self.len)
+        );
+
+        unsafe { ((self.data_addr + offset) as *const u8).read_volatile() }
+    }
+
+    pub fn write8(&self, offset: usize, value: u8) {
+        assert!(
+            offset
+                .checked_add(size_of::<u8>())
+                .is_some_and(|end| end <= self.len)
+        );
+
+        unsafe { ((self.data_addr + offset) as *mut u8).write_volatile(value) };
+    }
+
+    pub fn read16(&self, offset: usize) -> u16 {
+        assert!(offset.is_multiple_of(2));
+        assert!(
+            offset
+                .checked_add(size_of::<u16>())
+                .is_some_and(|end| end <= self.len)
+        );
+
+        unsafe { ((self.data_addr + offset) as *const u16).read_volatile() }
+    }
+
+    pub fn write16(&self, offset: usize, value: u16) {
+        assert!(offset.is_multiple_of(2));
+        assert!(
+            offset
+                .checked_add(size_of::<u16>())
+                .is_some_and(|end| end <= self.len)
+        );
+
+        unsafe { ((self.data_addr + offset) as *mut u16).write_volatile(value) };
+    }
+
     pub fn read32(&self, offset: usize) -> u32 {
         assert!(offset.is_multiple_of(4));
         assert!(

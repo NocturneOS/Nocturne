@@ -1,0 +1,8 @@
+[package]
+name = "noct-dma"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+noct-physmem-alloc = { path = "../noct-physmem-alloc" }
+noct-mem = { path = "../noct-mem" }

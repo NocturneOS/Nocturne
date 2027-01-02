@@ -1,6 +1,7 @@
 //! AHCI driver errors.
 
-use crate::{memory::DmaError, mmio::MmioError};
+use noct_dma::DmaError;
+use noct_mmio::MmioError;
 
 // TODO: Use `thiserror`?
 

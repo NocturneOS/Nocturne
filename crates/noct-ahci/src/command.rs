@@ -1,14 +1,15 @@
 use core::sync::atomic::{Ordering, compiler_fence};
 
+use noct_dma::DmaMemory;
 use noct_logger::qemu_log;
+use noct_mmio::MmioRegion;
 
 use crate::{
     error::AhciError,
     fis::{FisRegH2D, FisType},
     hba::{CommandHeader, CommandTable, PortMemory, PrdtEntry},
     info::DeviceInfo,
-    memory::{DmaMemory, fill_prdt},
-    mmio::MmioRegion,
+    memory::fill_prdt,
     port::{Port, PortState, read_register, write_register},
     protocol::{
         ATA_CMD_IDENTIFY, ATA_CMD_IDENTIFY_PACKET, ATA_CMD_READ_DMA_EXT, ATA_CMD_WRITE_DMA_EXT,

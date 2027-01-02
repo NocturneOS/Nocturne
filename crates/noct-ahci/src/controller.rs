@@ -1,13 +1,13 @@
 use noct_cpu::CPURegisters;
 use noct_interrupts::handler::register_interrupt_handler;
 use noct_logger::qemu_log;
+use noct_mmio::MmioRegion;
 use noct_pci::bar::BARType;
 use spin::Once;
 
 use crate::{
     command,
     error::AhciError,
-    mmio::MmioRegion,
     port::{Port, PortDeviceKind, read_register, write_register},
     regs::{
         GlobalHostControl, HbaCapabilities, PORT_COUNT, hba as hba_registers,
