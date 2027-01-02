@@ -9,7 +9,16 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 pub static AUDIO_DEVICE_GLOBAL_ID: AtomicUsize = AtomicUsize::new(0);
-pub static AUDIO_DEVICES: spin::Once<spin::RwLock<Vec<Box<dyn AudioDevice>>>> = spin::Once::new();
+pub static AUDIO_DEVICES: spin::Once<spin::RwLock<Vec<AudioEntity>>> = spin::Once::new();
+
+pub enum AudioEntity {
+    Card(Box<dyn AudioCard>), // <- maybe devices should be in the card itself, exposed via traits...
+    Device(Box<dyn AudioDevice>),
+}
+
+pub trait AudioCard: Send + Sync {
+    fn name(&self) -> &str;
+}
 
 pub trait AudioDevice: Send + Sync {
     fn open(&self);
@@ -32,7 +41,7 @@ pub fn register_device(device: Box<dyn AudioDevice>) -> usize {
         .get()
         .expect("Audio subsystem is not initialized!")
         .write()
-        .push(device);
+        .push(AudioEntity::Device(device));
 
     id
 }
@@ -40,9 +49,15 @@ pub fn register_device(device: Box<dyn AudioDevice>) -> usize {
 // Get device by its index
 #[inline]
 pub fn with_device<F: FnOnce(&dyn AudioDevice) -> R, R>(index: usize, f: F) -> Option<R> {
-    let devs = AUDIO_DEVICES.get().expect("Audio subsystem not initialized!").read();
+    let devs = AUDIO_DEVICES
+        .get()
+        .expect("Audio subsystem not initialized!")
+        .read();
 
-    devs.get(index).map(|v| f(v.as_ref()))
+    devs.get(index).map(|v| match v {
+        AudioEntity::Card(audio_card) => todo!(),
+        AudioEntity::Device(audio_device) => f(audio_device.as_ref()),
+    })
 }
 
 pub fn init() {
