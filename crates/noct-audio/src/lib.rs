@@ -18,6 +18,7 @@ pub enum AudioEntity {
 
 pub trait AudioCard: Send + Sync {
     fn name(&self) -> &str;
+    fn devices(&self) -> &[&dyn AudioDevice];
 }
 
 pub trait AudioDevice: Send + Sync {
