@@ -96,26 +96,45 @@ const SYSCALL_HANDLERS: &[SyscallHandler] = &[
 
 #[unsafe(no_mangle)]
 pub extern "C" fn syscall_handler(regs: &mut CPURegisters) {
-    cfg_select! {
-        target_arch = "x86" => {
-            let nr = regs.eax as usize;
+    #[cfg(target_arch = "x86_64")]
+    use noct_mem::addrspace_manager::abi::ProcessAbi;
 
-            let arg1 = regs.ebx as usize;
-            let arg2 = regs.ecx as usize;
-            let arg3 = regs.edx as usize;
-            let arg4 = regs.esi as usize;
-            let arg5 = regs.edi as usize;
-        }
-        target_arch = "x86_64" => {
-            let nr = regs.rax as usize;
+    #[cfg(target_arch = "x86_64")]
+    let compat32 = noct_sched::this_process().address_space.get().abi == ProcessAbi::Compat32;
 
-            let arg1 = regs.rdi as usize;
-            let arg2 = regs.rsi as usize;
-            let arg3 = regs.rdx as usize;
-            let arg4 = regs.r10 as usize;
-            let arg5 = regs.r8 as usize;
-        }
-    }
+    #[cfg(target_arch = "x86")]
+    let (nr, arg1, arg2, arg3, arg4, arg5) = (
+        regs.eax as usize,
+        regs.ebx as usize,
+        regs.ecx as usize,
+        regs.edx as usize,
+        regs.esi as usize,
+        regs.edi as usize,
+    );
+
+    #[cfg(target_arch = "x86_64")]
+    let (nr, arg1, arg2, arg3, arg4, arg5) = if compat32 {
+        // 32-bit x86 syscall ABI (int 0x80): eax, ebx, ecx, edx, esi, edi.
+        // NOTE: The double cast (_ -> u32 -> usize) is important!
+        (
+            regs.rax as u32 as usize,
+            regs.rbx as u32 as usize,
+            regs.rcx as u32 as usize,
+            regs.rdx as u32 as usize,
+            regs.rsi as u32 as usize,
+            regs.rdi as u32 as usize,
+        )
+    } else {
+        // x86_64 SysV syscall ABI: rax, rdi, rsi, rdx, r10, r8.
+        (
+            regs.rax as usize,
+            regs.rdi as usize,
+            regs.rsi as usize,
+            regs.rdx as usize,
+            regs.r10 as usize,
+            regs.r8 as usize,
+        )
+    };
 
     qemu_log!("System call: {nr}");
 
@@ -137,7 +156,11 @@ pub extern "C" fn syscall_handler(regs: &mut CPURegisters) {
         }
         #[cfg(target_arch = "x86_64")]
         {
-            regs.rax = raw_result as u64;
+            if compat32 {
+                regs.rax = (raw_result as u32) as u64;
+            } else {
+                regs.rax = raw_result as u64;
+            }
         }
     } else {
         qemu_log!("Error: no syscall handle for id: 0x{nr:x}");
