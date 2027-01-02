@@ -1,14 +1,15 @@
 use core::{alloc::Layout, marker::PhantomData};
 
 use crate::{
-    addrspace_manager::page_allocation::PageAllocation, heap, paging::{self, PagingHierarchy, unmap_pages}
+    addrspace_manager::{abi::ProcessAbi, page_allocation::PageAllocation}, heap, paging::{self, PagingHierarchy, unmap_pages}
 };
 use alloc::vec::Vec;
 use noct_logger::qemu_log;
-use noct_spec::{USER_SPACE_TOP, WORD_SIZE};
+use noct_spec::{USER_SPACE_TOP, USER_SPACE_TOP_32, WORD_SIZE};
 
 use crate::paging::{Page, PageFlags, map_single_page, unmap_single_page};
 
+pub mod abi;
 pub mod page_allocation;
 
 #[derive(Debug)]
@@ -34,10 +35,12 @@ pub struct AddressSpace<PG: PagingHierarchy> {
     /// `false` for the kernel address space (`predefined`) and for uninitialized
     /// instances, because their root is shared with the boot code/kernel.
     owns_root: bool,
+
+    pub abi: ProcessAbi
 }
 
 impl<PG: PagingHierarchy> AddressSpace<PG> {
-    pub fn new() -> Self {
+    pub fn new(abi: ProcessAbi) -> Self {
         let areas = Vec::with_capacity(1024);
         let root = paging::clone::clone_kernel_page_root::<PG>();
 
@@ -45,6 +48,8 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
             page_root_phys: root,
             used_virt_areas: areas,
             owns_root: true,
+
+            abi,
 
             phantom: PhantomData,
         }
@@ -56,6 +61,8 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
             used_virt_areas: Vec::new(),
             owns_root: false,
 
+            abi: ProcessAbi::default(),
+
             phantom: PhantomData,
         }
     }
@@ -66,12 +73,21 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
             used_virt_areas: Vec::new(),
             owns_root: false,
 
+            abi: ProcessAbi::default(),
+
             phantom: PhantomData,
         }
     }
 
     pub fn is_uninitialized(&self) -> bool {
         self.page_root_phys == 0
+    }
+
+    pub fn user_space_top_addr(&self) -> usize {
+        match self.abi {
+            ProcessAbi::Native => USER_SPACE_TOP,
+            ProcessAbi::Compat32 => USER_SPACE_TOP_32,
+        }
     }
 
     /// Returns `true` if this address space's root is currently loaded in CR3.
@@ -211,7 +227,7 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
             "Virtual address is not page-aligned: {virt_addr:#x?}"
         );
 
-        if virt_addr >= USER_SPACE_TOP {
+        if virt_addr >= self.user_space_top_addr() {
             panic!(
                 "Attempted to map a page outside of user space! ({:#x?})",
                 virt_addr
@@ -272,7 +288,7 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
             "Virtual address is not page-aligned: {virt_addr:#x?}"
         );
 
-        if virt_addr >= USER_SPACE_TOP {
+        if virt_addr >= self.user_space_top_addr() {
             panic!(
                 "Attempted to unmap a page outside of user space! ({:#x?})",
                 virt_addr
@@ -397,7 +413,7 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
     /// regular 4 KiB mapping the low 12 bits are preserved; for huge page
     /// mappings the offset inside the huge page is preserved as well.
     pub fn phys_of_virt(&self, virt_addr: usize) -> Option<usize> {
-        if virt_addr >= USER_SPACE_TOP {
+        if virt_addr >= self.user_space_top_addr() {
             return None;
         }
 
@@ -518,12 +534,12 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
             .div_ceil(crate::paging::PAGE_SIZE)
             .checked_mul(crate::paging::PAGE_SIZE)?;
 
-        if size >= USER_SPACE_TOP {
+        if size >= self.user_space_top_addr() {
             return None;
         }
 
         if self.used_virt_areas.is_empty() {
-            let addr = USER_SPACE_TOP.checked_sub(size)?;
+            let addr = self.user_space_top_addr().checked_sub(size)?;
             self.used_virt_areas.push(AddressSpaceVirtualBlock {
                 address: addr,
                 size,
@@ -531,14 +547,14 @@ impl<PG: PagingHierarchy> AddressSpace<PG> {
             return Some(addr);
         }
 
-        // Check the gap between USER_SPACE_TOP and the topmost block.
+        // Check the gap between user space top address (ABI-defined) and the topmost block.
         {
             let first = &self.used_virt_areas[0];
             let first_end = first.address.checked_add(first.size)?;
-            let gap = USER_SPACE_TOP.checked_sub(first_end)?;
+            let gap = self.user_space_top_addr().checked_sub(first_end)?;
 
             if gap >= size {
-                let addr = USER_SPACE_TOP.checked_sub(size)?;
+                let addr = self.user_space_top_addr().checked_sub(size)?;
                 self.used_virt_areas.insert(
                     0,
                     AddressSpaceVirtualBlock {

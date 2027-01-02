@@ -11,7 +11,7 @@ use spin::Mutex;
 
 use crate::qemu_log;
 
-use noct_mem::{addrspace_manager::AddressSpace, paging::GlobalPagingArchitecture};
+use noct_mem::{addrspace_manager::{AddressSpace, abi::ProcessAbi}, paging::GlobalPagingArchitecture};
 
 static GLOBAL_PID: AtomicUsize = AtomicUsize::new(0);
 
@@ -127,7 +127,7 @@ impl Process {
     pub fn new(name: &str, cwd: &str) -> Self {
         // let name_ptr = CString::new(name).unwrap().into_raw();
 
-        let address_space = AddressSpace::<GlobalPagingArchitecture>::new();
+        let address_space = AddressSpace::<GlobalPagingArchitecture>::new(ProcessAbi::Native);
 
         let pid = next_pid();
 
@@ -136,14 +136,15 @@ impl Process {
         Self {
             id: pid,
             address_space: address_space.into(),
-            thread_count: 0.into(),
             name: name.to_string().into(),
             cwd: Mutex::new(cwd.into()),
             program_image: Some(ProgramImage::new().into()),
             handle: Some(ProcessHandle::new(pid).into()),
             resources: descriptors.into(),
-            heap: None.into(), // heap will be initialized after the program image is loaded and the heap region is determined
-            cpu_time_ns: 0.into(),
+            
+            thread_count: Default::default(),
+            heap: Default::default(), // heap will be initialized after the program image is loaded and the heap region is determined
+            cpu_time_ns: Default::default(),
         }
     }
 
@@ -156,14 +157,15 @@ impl Process {
         Self {
             id: next_pid(),
             address_space: AddressSpace::predefined(pageaddr_phys).into(),
-            thread_count: 0.into(),
             name: name.to_string().into(),
             cwd: Mutex::new(cwd.into()),
-            program_image: None,
-            handle: None,
             resources: descriptors.into(),
-            heap: None.into(), // this method is only used on kernel initialization, heap is managed externally.
-            cpu_time_ns: 0.into(),
+            
+            thread_count: Default::default(),
+            program_image: Default::default(),
+            handle: Default::default(),
+            heap: Default::default(), // this way is only used on kernel initialization, heap is managed externally.
+            cpu_time_ns: Default::default(),
         }
     }
 

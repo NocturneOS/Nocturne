@@ -15,3 +15,5 @@ pub const USER_SPACE_TOP: usize = cfg_select! {
     target_arch = "x86_64" => { 0x0000_8000_0000_0000 },
     _ => KERNEL_BASE
 };
+
+pub const USER_SPACE_TOP_32: usize = KERNEL_BASE;
